@@ -154,3 +154,5 @@ tmp/
 
 # Claude local settings (keep skills tracked)
 .claude/settings.local.json
+
+.worktree/
