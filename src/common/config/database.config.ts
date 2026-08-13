@@ -61,6 +61,7 @@ export default registerAs("database", (): TypeOrmModuleOptions => {
 		migrations,
 		namingStrategy: new SnakeNamingStrategy(),
 		uuidExtension: "pgcrypto",
+		parseInt8: true,
 		synchronize: false,
 		migrationsRun: true
 	};
