@@ -3,13 +3,14 @@ import { APP_FILTER } from "@nestjs/core";
 import { TypeOrmModule } from "@nestjs/typeorm";
 
 import { PeriodsModule } from "../periods/periods.module";
+import { UsersModule } from "../users/users.module";
 import { Section } from "./entities/section.entity";
 import { SectionsController } from "./sections.controller";
 import { SectionsErrorsFilter } from "./sections.errors";
 import { SectionsService } from "./sections.service";
 
 @Module({
-	imports: [TypeOrmModule.forFeature([Section]), PeriodsModule],
+	imports: [TypeOrmModule.forFeature([Section]), PeriodsModule, UsersModule],
 	controllers: [SectionsController],
 	providers: [
 		SectionsService,
