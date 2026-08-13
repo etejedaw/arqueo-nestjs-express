@@ -10,6 +10,9 @@ import appConfig from "./common/config/app.config";
 import authConfig from "./common/config/auth.config";
 import corsConfig from "./common/config/cors.config";
 import databaseConfig from "./common/config/database.config";
+import { PeriodsModule } from "./periods/periods.module";
+import { SectionsModule } from "./sections/sections.module";
+import { TransactionsModule } from "./transactions/transactions.module";
 import { UsersModule } from "./users/users.module";
 
 @Module({
@@ -21,7 +24,10 @@ import { UsersModule } from "./users/users.module";
 		TypeOrmModule.forRootAsync(databaseConfig.asProvider()),
 		UsersModule,
 		AuthModule,
-		AdminModule
+		AdminModule,
+		PeriodsModule,
+		SectionsModule,
+		TransactionsModule
 	],
 	controllers: [],
 	providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }]
