@@ -1,6 +1,6 @@
 import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { ThrottlerGuard } from "@nestjs/throttler";
+import { getStorageToken, ThrottlerStorage } from "@nestjs/throttler";
 import request from "supertest";
 import { App } from "supertest/types";
 import { DataSource } from "typeorm";
@@ -11,10 +11,20 @@ import { truncateAllTables } from "./database.helper";
 
 let currentApp: INestApplication<App> | undefined;
 
+const unlimitedThrottlerStorage: ThrottlerStorage = {
+	increment: () =>
+		Promise.resolve({
+			totalHits: 1,
+			timeToExpire: 0,
+			isBlocked: false,
+			timeToBlockExpire: 0
+		})
+};
+
 export async function createTestApp(): Promise<INestApplication<App>> {
 	const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-		.overrideGuard(ThrottlerGuard)
-		.useValue({ canActivate: () => true })
+		.overrideProvider(getStorageToken())
+		.useValue(unlimitedThrottlerStorage)
 		.compile();
 
 	const app = moduleRef.createNestApplication<INestApplication<App>>({
