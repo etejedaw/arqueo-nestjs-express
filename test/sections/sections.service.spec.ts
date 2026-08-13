@@ -1,0 +1,393 @@
+import { Test } from "@nestjs/testing";
+import { getRepositoryToken } from "@nestjs/typeorm";
+
+import { Section } from "../../src/sections/entities/section.entity";
+import {
+	InvalidShareError,
+	SectionCodeAlreadyInUseError,
+	SectionNotEmptyError,
+	SectionNotFoundError
+} from "../../src/sections/sections.errors";
+import { SectionsService } from "../../src/sections/sections.service";
+
+const USER_ID = "3f1c2a9e-6b1d-4c3e-9a7f-2d5e8b0c4a11";
+const PERIOD_ID = "7a1d5c2e-0b3f-4e8a-9c64-1f2d3e4a5b6c";
+const OTHER_PERIOD_ID = "9b2e6d3f-1c40-4f9b-8d75-2a3e4f5b6c7d";
+const SECTION_ID = "c4d5e6f7-a8b9-4c0d-8e1f-2a3b4c5d6e7f";
+const TIMESTAMP = new Date("2026-09-01T12:00:00.000Z");
+
+function buildSection(overrides: Partial<Section> = {}): Section {
+	return Object.assign(new Section(), {
+		id: SECTION_ID,
+		periodId: PERIOD_ID,
+		code: "egresos-hogar",
+		name: "Egresos Hogar",
+		description: null,
+		type: "expense",
+		sortOrder: 0,
+		countsInTotal: true,
+		shareType: "percent",
+		shareValue: 100,
+		createdAt: TIMESTAMP,
+		updatedAt: TIMESTAMP,
+		...overrides
+	});
+}
+
+function createQueryBuilderMock(result: Section[]) {
+	const builder = {
+		select: jest.fn().mockReturnThis(),
+		innerJoin: jest.fn().mockReturnThis(),
+		where: jest.fn().mockReturnThis(),
+		orderBy: jest.fn().mockReturnThis(),
+		addOrderBy: jest.fn().mockReturnThis(),
+		getMany: jest.fn().mockResolvedValue(result)
+	};
+
+	return builder;
+}
+
+function createRepositoryMock() {
+	return {
+		find: jest.fn(),
+		findOne: jest.fn(),
+		create: jest.fn((data: Partial<Section>) =>
+			Object.assign(new Section(), data)
+		),
+		merge: jest.fn((entity: Section, data: Partial<Section>) =>
+			Object.assign(entity, data)
+		),
+		save: jest.fn((entity: unknown) => Promise.resolve(entity)),
+		remove: jest.fn().mockResolvedValue(undefined),
+		createQueryBuilder: jest.fn(),
+		manager: { exists: jest.fn() }
+	};
+}
+
+describe("SectionsService", () => {
+	let service: SectionsService;
+	let repository: ReturnType<typeof createRepositoryMock>;
+
+	beforeEach(async () => {
+		repository = createRepositoryMock();
+
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				SectionsService,
+				{ provide: getRepositoryToken(Section), useValue: repository }
+			]
+		}).compile();
+
+		service = moduleRef.get(SectionsService);
+	});
+
+	function givenPeriodCodes(...codes: string[]): void {
+		repository.find.mockResolvedValue(
+			codes.map(code => buildSection({ code }))
+		);
+	}
+
+	function givenUserCodes(...codes: string[]): void {
+		repository.createQueryBuilder.mockReturnValue(
+			createQueryBuilderMock(codes.map(code => buildSection({ code })))
+		);
+	}
+
+	const input = { name: "Egresos Hogar", type: "expense" } as const;
+
+	describe("findAllByPeriod", () => {
+		it("orders by sort order and creation date", async () => {
+			const sections = [buildSection()];
+			repository.find.mockResolvedValue(sections);
+
+			await expect(service.findAllByPeriod(PERIOD_ID)).resolves.toBe(
+				sections
+			);
+			expect(repository.find).toHaveBeenCalledWith({
+				where: { periodId: PERIOD_ID },
+				order: { sortOrder: "ASC", createdAt: "ASC" }
+			});
+		});
+	});
+
+	describe("findOne", () => {
+		it("returns the section of that period", async () => {
+			const section = buildSection();
+			repository.findOne.mockResolvedValue(section);
+
+			await expect(service.findOne(PERIOD_ID, SECTION_ID)).resolves.toBe(
+				section
+			);
+			expect(repository.findOne).toHaveBeenCalledWith({
+				where: { id: SECTION_ID, periodId: PERIOD_ID }
+			});
+		});
+
+		it("throws SectionNotFoundError when it does not exist", async () => {
+			repository.findOne.mockResolvedValue(null);
+
+			await expect(
+				service.findOne(PERIOD_ID, SECTION_ID)
+			).rejects.toBeInstanceOf(SectionNotFoundError);
+		});
+	});
+
+	describe("create", () => {
+		it("uses the given code as is", async () => {
+			givenPeriodCodes("otro");
+
+			const section = await service.create(USER_ID, PERIOD_ID, {
+				...input,
+				code: "mi-codigo"
+			});
+
+			expect(section.code).toBe("mi-codigo");
+			expect(section.periodId).toBe(PERIOD_ID);
+		});
+
+		it("throws SectionCodeAlreadyInUseError when the given code exists in the period", async () => {
+			givenPeriodCodes("mi-codigo");
+
+			await expect(
+				service.create(USER_ID, PERIOD_ID, {
+					...input,
+					code: "mi-codigo"
+				})
+			).rejects.toBeInstanceOf(SectionCodeAlreadyInUseError);
+			expect(repository.save).not.toHaveBeenCalled();
+		});
+
+		it("derives the code from the name when connecting", async () => {
+			givenPeriodCodes("otro");
+
+			const section = await service.create(USER_ID, PERIOD_ID, input);
+
+			expect(section.code).toBe("egresos-hogar");
+			expect(repository.createQueryBuilder).not.toHaveBeenCalled();
+		});
+
+		it("suffixes the code when the period already has it and connect is true", async () => {
+			givenPeriodCodes("egresos-hogar");
+
+			const section = await service.create(USER_ID, PERIOD_ID, {
+				...input,
+				connect: true
+			});
+
+			expect(section.code).toBe("egresos-hogar-2");
+		});
+
+		it("checks the codes of every month of the user when connect is false", async () => {
+			givenUserCodes("egresos-hogar", "egresos-hogar-2");
+
+			const section = await service.create(USER_ID, PERIOD_ID, {
+				...input,
+				connect: false
+			});
+
+			expect(section.code).toBe("egresos-hogar-3");
+			expect(repository.find).not.toHaveBeenCalled();
+		});
+
+		it("does not persist the connect flag and applies defaults", async () => {
+			givenUserCodes();
+
+			const section = await service.create(USER_ID, PERIOD_ID, {
+				...input,
+				connect: false
+			});
+
+			expect(section).not.toHaveProperty("connect");
+			expect(section.description).toBeNull();
+		});
+
+		it("rejects a percent share above 100", async () => {
+			await expect(
+				service.create(USER_ID, PERIOD_ID, {
+					...input,
+					shareType: "percent",
+					shareValue: 101
+				})
+			).rejects.toBeInstanceOf(InvalidShareError);
+		});
+
+		it("rejects a share value above 100 when the type defaults to percent", async () => {
+			await expect(
+				service.create(USER_ID, PERIOD_ID, {
+					...input,
+					shareValue: 150
+				})
+			).rejects.toBeInstanceOf(InvalidShareError);
+		});
+
+		it("accepts a fixed share above 100", async () => {
+			givenPeriodCodes();
+
+			const section = await service.create(USER_ID, PERIOD_ID, {
+				...input,
+				shareType: "fixed",
+				shareValue: 250000
+			});
+
+			expect(section.shareValue).toBe(250000);
+		});
+	});
+
+	describe("update", () => {
+		it("does not change the code when renaming", async () => {
+			repository.findOne.mockResolvedValue(buildSection());
+
+			const section = await service.update(PERIOD_ID, SECTION_ID, {
+				name: "Gastos del hogar"
+			});
+
+			expect(section.name).toBe("Gastos del hogar");
+			expect(section.code).toBe("egresos-hogar");
+			expect(section.periodId).toBe(PERIOD_ID);
+		});
+
+		it("validates the share against the final result", async () => {
+			repository.findOne.mockResolvedValue(
+				buildSection({ shareType: "fixed", shareValue: 250000 })
+			);
+
+			await expect(
+				service.update(PERIOD_ID, SECTION_ID, { shareType: "percent" })
+			).rejects.toBeInstanceOf(InvalidShareError);
+			expect(repository.save).not.toHaveBeenCalled();
+		});
+
+		it("throws SectionNotFoundError when the section does not exist", async () => {
+			repository.findOne.mockResolvedValue(null);
+
+			await expect(
+				service.update(PERIOD_ID, SECTION_ID, { name: "Otro" })
+			).rejects.toBeInstanceOf(SectionNotFoundError);
+		});
+	});
+
+	describe("remove", () => {
+		it("removes a section without rows", async () => {
+			const section = buildSection();
+			repository.findOne.mockResolvedValue(section);
+			repository.manager.exists.mockResolvedValue(false);
+
+			await service.remove(PERIOD_ID, SECTION_ID);
+
+			expect(repository.manager.exists).toHaveBeenCalledWith(
+				"Transaction",
+				{ where: { sectionId: SECTION_ID } }
+			);
+			expect(repository.remove).toHaveBeenCalledWith(section);
+		});
+
+		it("throws SectionNotEmptyError when the section has rows", async () => {
+			repository.findOne.mockResolvedValue(buildSection());
+			repository.manager.exists.mockResolvedValue(true);
+
+			await expect(
+				service.remove(PERIOD_ID, SECTION_ID)
+			).rejects.toBeInstanceOf(SectionNotEmptyError);
+			expect(repository.remove).not.toHaveBeenCalled();
+		});
+
+		it("throws SectionNotFoundError when the section does not exist", async () => {
+			repository.findOne.mockResolvedValue(null);
+
+			await expect(
+				service.remove(PERIOD_ID, SECTION_ID)
+			).rejects.toBeInstanceOf(SectionNotFoundError);
+		});
+	});
+
+	describe("copyToPeriod", () => {
+		const source = buildSection({
+			description: "Cuentas",
+			sortOrder: 3,
+			countsInTotal: false,
+			shareType: "fixed",
+			shareValue: 5000
+		});
+
+		it("copies the sections without their rows using its own repository", async () => {
+			repository.find.mockResolvedValue([source]);
+
+			await service.copyToPeriod(PERIOD_ID, OTHER_PERIOD_ID);
+
+			expect(repository.find).toHaveBeenCalledWith({
+				where: { periodId: PERIOD_ID },
+				order: { sortOrder: "ASC", createdAt: "ASC" }
+			});
+			expect(repository.save).toHaveBeenCalledWith([
+				expect.objectContaining({
+					periodId: OTHER_PERIOD_ID,
+					code: "egresos-hogar",
+					name: "Egresos Hogar",
+					description: "Cuentas",
+					type: "expense",
+					sortOrder: 3,
+					countsInTotal: false,
+					shareType: "fixed",
+					shareValue: 5000
+				})
+			]);
+			const [[copies]] = repository.save.mock.calls as [[Section[]]];
+			expect(copies[0].id).toBeUndefined();
+		});
+
+		it("uses the repository of the given manager", async () => {
+			const managerRepository = createRepositoryMock();
+			managerRepository.find.mockResolvedValue([source]);
+			const manager = {
+				getRepository: jest.fn().mockReturnValue(managerRepository)
+			};
+
+			await service.copyToPeriod(
+				PERIOD_ID,
+				OTHER_PERIOD_ID,
+				manager as never
+			);
+
+			expect(manager.getRepository).toHaveBeenCalledWith(Section);
+			expect(managerRepository.save).toHaveBeenCalledTimes(1);
+			expect(repository.find).not.toHaveBeenCalled();
+			expect(repository.save).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("findCodes", () => {
+		it("returns each code once with the name of its most recent month", async () => {
+			const builder = createQueryBuilderMock([
+				buildSection({ code: "ahorro", name: "Ahorro" }),
+				buildSection({ code: "creditos", name: "Créditos" }),
+				buildSection({ code: "creditos", name: "Credito viejo" })
+			]);
+			repository.createQueryBuilder.mockReturnValue(builder);
+
+			await expect(service.findCodes(USER_ID)).resolves.toEqual([
+				{ code: "ahorro", name: "Ahorro" },
+				{ code: "creditos", name: "Créditos" }
+			]);
+			expect(builder.innerJoin).toHaveBeenCalledWith(
+				"Period",
+				"period",
+				"period.id = section.periodId"
+			);
+			expect(builder.where).toHaveBeenCalledWith(
+				"period.userId = :userId",
+				{ userId: USER_ID }
+			);
+			expect(builder.orderBy).toHaveBeenCalledWith("section.code", "ASC");
+			expect(builder.addOrderBy).toHaveBeenNthCalledWith(
+				1,
+				"period.year",
+				"DESC"
+			);
+			expect(builder.addOrderBy).toHaveBeenNthCalledWith(
+				2,
+				"period.month",
+				"DESC"
+			);
+		});
+	});
+});
