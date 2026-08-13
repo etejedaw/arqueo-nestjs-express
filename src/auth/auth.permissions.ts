@@ -6,7 +6,10 @@ export const PERMISSIONS_KEY = "permissions";
 
 const USER_PERMISSIONS: readonly Permission[] = [
 	"profile:read",
-	"profile:update"
+	"profile:update",
+	"periods:manage",
+	"sections:manage",
+	"transactions:manage"
 ];
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
