@@ -21,7 +21,7 @@ export class TransactionItem {
 	@Column("uuid")
 	transactionId: string;
 
-	@ManyToOne(() => Transaction, (transaction) => transaction.items, {
+	@ManyToOne(() => Transaction, transaction => transaction.items, {
 		onDelete: "CASCADE",
 		nullable: false
 	})

@@ -43,7 +43,7 @@ export class Transaction {
 	@Column({ type: "integer", default: 0 }) sortOrder: number;
 	@Column({ type: "text", nullable: true }) notes: string | null;
 
-	@OneToMany(() => TransactionItem, (item) => item.transaction)
+	@OneToMany(() => TransactionItem, item => item.transaction)
 	items: Relation<TransactionItem[]>;
 
 	@CreateDateColumn({ type: "timestamptz" }) createdAt: Date;
