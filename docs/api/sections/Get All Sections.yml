@@ -1,0 +1,55 @@
+info:
+  name: Get All Sections
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/sections"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Get All Sections
+
+  Lista las secciones de un mes, ordenadas.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("sections:read")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `sections:read`. El rol `user` y el rol `admin` lo tienen, a través de `sections:manage`.
+
+  ## Path params
+  - `year` (int) — año del mes, de 2000 a 2100. En la colección es `{{YEAR}}`, que setea `Create Period`.
+  - `month` (int) — mes, de 1 a 12. En la colección es `{{MONTH}}`, que setea `Create Period`.
+
+  ## Response 200
+  ```json
+  [
+    {
+      "id": "<uuid>",
+      "code": "egresos-hogar",
+      "name": "Egresos Hogar",
+      "description": "Gastos fijos de la casa",
+      "type": "expense",
+      "sortOrder": 1,
+      "countsInTotal": true,
+      "shareType": "percent",
+      "shareValue": 100
+    }
+  ]
+  ```
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `400 BAD_REQUEST` — `year` o `month` no son enteros, o están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
+  - `404 NOT_FOUND` — no existe el mes.
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

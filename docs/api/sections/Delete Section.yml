@@ -1,0 +1,43 @@
+info:
+  name: Delete Section
+  type: http
+  seq: 4
+
+http:
+  method: DELETE
+  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/sections/{{SECTION_ID}}"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Delete Section
+
+  Borra una sección vacía. Si tiene filas hay que vaciarla primero.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("sections:delete")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `sections:delete`. El rol `user` y el rol `admin` lo tienen, a través de `sections:manage`.
+
+  ## Path params
+  - `year` (int) — año del mes, de 2000 a 2100. En la colección es `{{YEAR}}`, que setea `Create Period`.
+  - `month` (int) — mes, de 1 a 12. En la colección es `{{MONTH}}`, que setea `Create Period`.
+  - `id` (uuid) — id de la sección. En la colección es `{{SECTION_ID}}`, que setea `Create Section`.
+
+  ## Response 204
+  Sin body.
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `400 BAD_REQUEST` — `year` o `month` no son enteros, o están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
+  - `404 NOT_FOUND` — no existe el mes o la sección.
+  - `409 CONFLICT` — la sección tiene filas.
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

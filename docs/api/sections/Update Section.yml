@@ -1,0 +1,81 @@
+info:
+  name: Update Section
+  type: http
+  seq: 3
+
+http:
+  method: PATCH
+  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/sections/{{SECTION_ID}}"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Egresos del Hogar",
+        "description": "Gastos fijos y cuentas de la casa",
+        "sortOrder": 2,
+        "countsInTotal": true,
+        "shareType": "fixed",
+        "shareValue": 150000
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Update Section
+
+  Edita una sección. Es un update parcial: todos los campos del body son opcionales y solo se cambian los que vienen.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("sections:update")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `sections:update`. El rol `user` y el rol `admin` lo tienen, a través de `sections:manage`.
+
+  ## Path params
+  - `year` (int) — año del mes, de 2000 a 2100. En la colección es `{{YEAR}}`, que setea `Create Period`.
+  - `month` (int) — mes, de 1 a 12. En la colección es `{{MONTH}}`, que setea `Create Period`.
+  - `id` (uuid) — id de la sección. En la colección es `{{SECTION_ID}}`, que setea `Create Section`.
+
+  ## Request body
+  ```json
+  {
+    "name": "Egresos del Hogar",
+    "description": "Gastos fijos y cuentas de la casa",
+    "sortOrder": 2,
+    "countsInTotal": true,
+    "shareType": "fixed",
+    "shareValue": 150000
+  }
+  ```
+
+  Se pueden editar `name`, `description`, `sortOrder`, `countsInTotal`, `shareType` y `shareValue`. `code` y `type` no cambian.
+
+  ## Response 200
+  ```json
+  {
+    "id": "<uuid>",
+    "code": "egresos-hogar",
+    "name": "Egresos Hogar",
+    "description": "Gastos fijos de la casa",
+    "type": "expense",
+    "sortOrder": 1,
+    "countsInTotal": true,
+    "shareType": "percent",
+    "shareValue": 100
+  }
+  ```
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `400 BAD_REQUEST` — `year` o `month` no son enteros, o están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
+  - `404 NOT_FOUND` — no existe el mes o la sección.
+  - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de llegar al `ValidationPipe`.
+  - `422 UNPROCESSABLE_ENTITY` — body inválido según el DTO: `name` vacío, `sortOrder` negativo o no entero, `countsInTotal` no booleano, `shareType` fuera de `percent` y `fixed`, `shareValue` fuera de rango, o campos extra no permitidos (incluidos `code` y `type`).
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

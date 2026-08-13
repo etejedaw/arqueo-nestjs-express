@@ -1,0 +1,104 @@
+info:
+  name: Create Section
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/sections"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Egresos Hogar",
+        "type": "expense",
+        "description": "Gastos fijos de la casa",
+        "sortOrder": 1,
+        "countsInTotal": true,
+        "shareType": "percent",
+        "shareValue": 100
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("SECTION_ID", res.body.id)
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Create Section
+
+  Crea una sección en un mes. El `code` identifica la sección a través de los meses y decide con qué secciones de otros meses se conecta.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("sections:create")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `sections:create`. El rol `user` y el rol `admin` lo tienen, a través de `sections:manage`.
+
+  ## Path params
+  - `year` (int) — año del mes, de 2000 a 2100. En la colección es `{{YEAR}}`, que setea `Create Period`.
+  - `month` (int) — mes, de 1 a 12. En la colección es `{{MONTH}}`, que setea `Create Period`.
+
+  ## Request body
+  ```json
+  {
+    "name": "Egresos Hogar",
+    "type": "expense",
+    "description": "Gastos fijos de la casa",
+    "sortOrder": 1,
+    "countsInTotal": true,
+    "shareType": "percent",
+    "shareValue": 100
+  }
+  ```
+
+  - `name` (string, obligatorio).
+  - `type` (`income` | `expense`, obligatorio).
+  - `description` (string, opcional).
+  - `sortOrder` (int ≥ 0, opcional).
+  - `countsInTotal` (boolean, opcional, por defecto `true`).
+  - `shareType` (`percent` | `fixed`, opcional, por defecto `percent`).
+  - `shareValue` (number, opcional, por defecto 100; con `percent` va de 0 a 100).
+  - `code` (slug `^[a-z0-9]+(-[a-z0-9]+)*$`, opcional).
+  - `connect` (boolean, opcional).
+
+  ## Reglas del `code`
+  - Si no viene `code`, sale del nombre ("Egresos Hogar" → `egresos-hogar`) y la sección se conecta con la sección de meses anteriores que tenga ese `code`.
+  - Con `connect: false`, se usa un `code` que el usuario no haya usado en ningún mes (`egresos-hogar-2`), así que la sección no se conecta con ninguna.
+  - Si viene `code`, se usa tal cual; responde 409 si ya existe en ese mes.
+
+  ## Response 201
+  ```json
+  {
+    "id": "<uuid>",
+    "code": "egresos-hogar",
+    "name": "Egresos Hogar",
+    "description": "Gastos fijos de la casa",
+    "type": "expense",
+    "sortOrder": 1,
+    "countsInTotal": true,
+    "shareType": "percent",
+    "shareValue": 100
+  }
+  ```
+
+  Un script `after-response` guarda `id` en la variable `{{SECTION_ID}}`, que usan `Update Section` y `Delete Section`.
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `400 BAD_REQUEST` — `year` o `month` no son enteros, o están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
+  - `404 NOT_FOUND` — no existe el mes.
+  - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de llegar al `ValidationPipe`.
+  - `409 CONFLICT` — se mandó un `code` que ya existe en ese mes.
+  - `422 UNPROCESSABLE_ENTITY` — body inválido según el DTO: `name` o `type` ausentes, `type` fuera de `income` y `expense`, `sortOrder` negativo o no entero, `countsInTotal` o `connect` no booleanos, `shareType` fuera de `percent` y `fixed`, `shareValue` fuera de 0 a 100 con `percent`, `code` que no es un slug, o campos extra no permitidos.
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.
