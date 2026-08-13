@@ -1,0 +1,70 @@
+info:
+  name: Create Period
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{BASE_URL}}/periods"
+  body:
+    type: json
+    data: |-
+      {
+        "year": 2026,
+        "month": 9
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("YEAR", res.body.year)
+        bru.setVar("MONTH", res.body.month)
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Create Period
+
+  Crea un mes y copia las secciones del último mes anterior; si no hay, del siguiente más cercano; si no hay ninguno, el mes nace vacío.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("periods:create")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `periods:create`. El rol `user` y el rol `admin` lo tienen, a través de `periods:manage`.
+
+  ## Request body
+  ```json
+  {
+    "year": 2026,
+    "month": 9
+  }
+  ```
+
+  Ambos campos son obligatorios: `year` es un entero de 2000 a 2100 y `month` un entero de 1 a 12.
+
+  ## Response 201
+  ```json
+  {
+    "id": "<uuid>",
+    "year": 2026,
+    "month": 9
+  }
+  ```
+
+  Un script `after-response` guarda `year` y `month` en las variables `{{YEAR}}` y `{{MONTH}}`, que usan los demás endpoints de `periods` y `sections`. Conviene correrlo primero.
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de llegar al `ValidationPipe`.
+  - `409 CONFLICT` — el mes ya existe para el usuario.
+  - `422 UNPROCESSABLE_ENTITY` — body inválido según el DTO: `year` o `month` ausentes, no enteros o fuera de rango, o campos extra no permitidos.
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

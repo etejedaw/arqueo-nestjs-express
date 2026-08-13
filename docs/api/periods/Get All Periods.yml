@@ -1,0 +1,43 @@
+info:
+  name: Get All Periods
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{BASE_URL}}/periods"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Get All Periods
+
+  Lista los meses del usuario, ordenados.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("periods:read")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `periods:read`. El rol `user` y el rol `admin` lo tienen, a través de `periods:manage`.
+
+  ## Response 200
+  ```json
+  [
+    {
+      "id": "<uuid>",
+      "year": 2026,
+      "month": 9
+    }
+  ]
+  ```
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.
