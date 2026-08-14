@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { EntityManager, Repository } from "typeorm";
+import { EntityManager, QueryDeepPartialEntity, Repository } from "typeorm";
 
 import { CreateSectionDto } from "./dto/create-section.dto";
 import { UpdateSectionDto } from "./dto/update-section.dto";
@@ -18,6 +18,7 @@ import type { ShareType } from "./types/share-type.type";
 const DEFAULT_SHARE_TYPE: ShareType = "percent";
 const DEFAULT_SHARE_VALUE = 100;
 const MAX_PERCENT = 100;
+const MAX_CODE_ATTEMPTS = 5;
 
 @Injectable()
 export class SectionsService {
@@ -51,17 +52,27 @@ export class SectionsService {
 			createSectionDto.shareType ?? DEFAULT_SHARE_TYPE,
 			createSectionDto.shareValue ?? DEFAULT_SHARE_VALUE
 		);
-		const code = await this.resolveCode(userId, periodId, createSectionDto);
-
 		const { connect: _connect, ...fields } = createSectionDto;
-		const section = this.sectionsRepository.create({
-			...fields,
-			description: fields.description ?? null,
-			code,
-			periodId
-		});
 
-		return await this.sectionsRepository.save(section);
+		for (let attempt = 1; attempt <= MAX_CODE_ATTEMPTS; attempt++) {
+			const code = await this.resolveCode(
+				userId,
+				periodId,
+				createSectionDto
+			);
+			const section = this.sectionsRepository.create({
+				...fields,
+				description: fields.description ?? null,
+				code,
+				periodId
+			});
+			if (await this.insertUnlessDuplicated(section)) return section;
+			if (createSectionDto.code) break;
+		}
+
+		throw new SectionCodeAlreadyInUseError(
+			createSectionDto.code ?? toSectionCode(createSectionDto.name)
+		);
 	}
 
 	async update(
@@ -131,6 +142,18 @@ export class SectionsService {
 			if (!latestNameByCode.has(code)) latestNameByCode.set(code, name);
 
 		return [...latestNameByCode].map(([code, name]) => ({ code, name }));
+	}
+
+	private async insertUnlessDuplicated(section: Section): Promise<boolean> {
+		const result = await this.sectionsRepository.manager
+			.createQueryBuilder()
+			.insert()
+			.into(Section)
+			.values(section as QueryDeepPartialEntity<Section>)
+			.orIgnore()
+			.execute();
+
+		return (result.raw as unknown[]).length > 0;
 	}
 
 	private async resolveCode(

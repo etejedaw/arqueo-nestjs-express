@@ -47,8 +47,31 @@ function createQueryBuilderMock(result: Section[]) {
 	return builder;
 }
 
+interface InsertBuilderMock {
+	insert: jest.Mock<InsertBuilderMock>;
+	into: jest.Mock<InsertBuilderMock>;
+	values: jest.Mock<InsertBuilderMock>;
+	orIgnore: jest.Mock<InsertBuilderMock>;
+	execute: jest.Mock<Promise<{ raw: unknown[] }>>;
+}
+
+function createInsertBuilderMock(): InsertBuilderMock {
+	const builder: InsertBuilderMock = {
+		insert: jest.fn(() => builder),
+		into: jest.fn(() => builder),
+		values: jest.fn(() => builder),
+		orIgnore: jest.fn(() => builder),
+		execute: jest.fn(() => Promise.resolve({ raw: [{ id: SECTION_ID }] }))
+	};
+
+	return builder;
+}
+
 function createRepositoryMock() {
+	const insertBuilder = createInsertBuilderMock();
+
 	return {
+		insertBuilder,
 		find: jest.fn(),
 		findOne: jest.fn(),
 		create: jest.fn((data: Partial<Section>) =>
@@ -60,7 +83,10 @@ function createRepositoryMock() {
 		save: jest.fn((entity: unknown) => Promise.resolve(entity)),
 		remove: jest.fn().mockResolvedValue(undefined),
 		createQueryBuilder: jest.fn(),
-		manager: { exists: jest.fn() }
+		manager: {
+			exists: jest.fn(),
+			createQueryBuilder: jest.fn(() => insertBuilder)
+		}
 	};
 }
 
@@ -154,7 +180,58 @@ describe("SectionsService", () => {
 					code: "mi-codigo"
 				})
 			).rejects.toBeInstanceOf(SectionCodeAlreadyInUseError);
-			expect(repository.save).not.toHaveBeenCalled();
+			expect(repository.insertBuilder.execute).not.toHaveBeenCalled();
+		});
+
+		it("inserts the section ignoring a duplicate code", async () => {
+			givenPeriodCodes();
+
+			const section = await service.create(USER_ID, PERIOD_ID, input);
+
+			expect(repository.insertBuilder.into).toHaveBeenCalledWith(Section);
+			expect(repository.insertBuilder.values).toHaveBeenCalledWith(
+				section
+			);
+			expect(repository.insertBuilder.orIgnore).toHaveBeenCalled();
+		});
+
+		it("throws SectionCodeAlreadyInUseError when another request takes the given code first", async () => {
+			givenPeriodCodes();
+			repository.insertBuilder.execute.mockResolvedValue({ raw: [] });
+
+			await expect(
+				service.create(USER_ID, PERIOD_ID, {
+					...input,
+					code: "mi-codigo"
+				})
+			).rejects.toBeInstanceOf(SectionCodeAlreadyInUseError);
+			expect(repository.insertBuilder.execute).toHaveBeenCalledTimes(1);
+		});
+
+		it("retries with the next free code when another request takes the derived one first", async () => {
+			repository.find
+				.mockResolvedValueOnce([])
+				.mockResolvedValueOnce([
+					buildSection({ code: "egresos-hogar" })
+				]);
+			repository.insertBuilder.execute
+				.mockResolvedValueOnce({ raw: [] })
+				.mockResolvedValueOnce({ raw: [{ id: SECTION_ID }] });
+
+			const section = await service.create(USER_ID, PERIOD_ID, input);
+
+			expect(section.code).toBe("egresos-hogar-2");
+			expect(repository.insertBuilder.execute).toHaveBeenCalledTimes(2);
+		});
+
+		it("gives up after five attempts when every derived code is taken first", async () => {
+			givenPeriodCodes();
+			repository.insertBuilder.execute.mockResolvedValue({ raw: [] });
+
+			await expect(
+				service.create(USER_ID, PERIOD_ID, input)
+			).rejects.toBeInstanceOf(SectionCodeAlreadyInUseError);
+			expect(repository.insertBuilder.execute).toHaveBeenCalledTimes(5);
 		});
 
 		it("derives the code from the name when connecting", async () => {
