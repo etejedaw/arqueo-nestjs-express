@@ -12,6 +12,7 @@ import { PeriodsService } from "../../src/periods/periods.service";
 
 const USER_ID = "3f1c2a9e-6b1d-4c3e-9a7f-2d5e8b0c4a11";
 const TIMESTAMP = new Date("2026-09-01T12:00:00.000Z");
+const PERIOD_ID = "7d2b4c6e-8f1a-4b3c-9d5e-0a1b2c3d4e5f";
 
 function buildPeriod(overrides: Partial<Period> = {}): Period {
 	return Object.assign(new Period(), {
@@ -25,13 +26,33 @@ function buildPeriod(overrides: Partial<Period> = {}): Period {
 	});
 }
 
-function createRepositoryMock() {
+interface InsertBuilderMock {
+	insert: jest.Mock<InsertBuilderMock>;
+	values: jest.Mock<InsertBuilderMock>;
+	orIgnore: jest.Mock<InsertBuilderMock>;
+	execute: jest.Mock<Promise<{ raw: unknown[] }>>;
+}
+
+function createInsertBuilderMock(raw: unknown[]): InsertBuilderMock {
+	const builder: InsertBuilderMock = {
+		insert: jest.fn(() => builder),
+		values: jest.fn(() => builder),
+		orIgnore: jest.fn(() => builder),
+		execute: jest.fn(() => Promise.resolve({ raw }))
+	};
+
+	return builder;
+}
+
+function createRepositoryMock(insertedRows: unknown[] = [{ id: PERIOD_ID }]) {
+	const insertBuilder = createInsertBuilderMock(insertedRows);
+
 	return {
 		find: jest.fn(),
 		findOne: jest.fn(),
-		exists: jest.fn(),
 		create: jest.fn((data: Partial<Period>) => buildPeriod(data)),
-		save: jest.fn((period: Period) => Promise.resolve(period)),
+		createQueryBuilder: jest.fn(() => insertBuilder),
+		insertBuilder,
 		delete: jest.fn().mockResolvedValue({ affected: 1 })
 	};
 }
@@ -101,9 +122,7 @@ describe("PeriodsService", () => {
 	});
 
 	describe("create", () => {
-		it("saves a new period for the user", async () => {
-			repository.exists.mockResolvedValue(false);
-
+		it("inserts a new period for the user and returns it", async () => {
 			const period = await service.create(USER_ID, 2026, 5);
 
 			expect(repository.create).toHaveBeenCalledWith({
@@ -111,7 +130,10 @@ describe("PeriodsService", () => {
 				year: 2026,
 				month: 5
 			});
-			expect(repository.save).toHaveBeenCalledWith(period);
+			expect(repository.insertBuilder.values).toHaveBeenCalledWith(
+				period
+			);
+			expect(repository.insertBuilder.orIgnore).toHaveBeenCalled();
 			expect(period).toMatchObject({
 				userId: USER_ID,
 				year: 2026,
@@ -119,13 +141,12 @@ describe("PeriodsService", () => {
 			});
 		});
 
-		it("throws PeriodAlreadyExistsError when it already exists", async () => {
-			repository.exists.mockResolvedValue(true);
+		it("throws PeriodAlreadyExistsError when the insert skips a duplicate", async () => {
+			repository.insertBuilder.execute.mockResolvedValue({ raw: [] });
 
 			await expect(service.create(USER_ID, 2026, 5)).rejects.toThrow(
 				PeriodAlreadyExistsError
 			);
-			expect(repository.save).not.toHaveBeenCalled();
 		});
 
 		it.each([
@@ -137,22 +158,21 @@ describe("PeriodsService", () => {
 			await expect(service.create(USER_ID, year, month)).rejects.toThrow(
 				InvalidPeriodError
 			);
-			expect(repository.exists).not.toHaveBeenCalled();
-			expect(repository.save).not.toHaveBeenCalled();
+			expect(repository.createQueryBuilder).not.toHaveBeenCalled();
 		});
 
 		it("runs on the repository of the manager when one is passed", async () => {
 			const managerRepository = createRepositoryMock();
-			managerRepository.exists.mockResolvedValue(false);
 			const getRepository = jest.fn().mockReturnValue(managerRepository);
 			const manager = { getRepository } as unknown as EntityManager;
 
 			await service.create(USER_ID, 2026, 5, manager);
 
 			expect(getRepository).toHaveBeenCalledWith(Period);
-			expect(managerRepository.save).toHaveBeenCalledTimes(1);
-			expect(repository.exists).not.toHaveBeenCalled();
-			expect(repository.save).not.toHaveBeenCalled();
+			expect(
+				managerRepository.insertBuilder.execute
+			).toHaveBeenCalledTimes(1);
+			expect(repository.createQueryBuilder).not.toHaveBeenCalled();
 		});
 	});
 
