@@ -1,4 +1,5 @@
 import {
+	FALLBACK_SECTION_CODE,
 	pickFreeCode,
 	SECTION_CODE_PATTERN,
 	toSectionCode
@@ -12,10 +13,17 @@ describe("toSectionCode", () => {
 		["  Gas & Luz!! ", "gas-luz"],
 		["--Ahorro--", "ahorro"],
 		["Año   2026", "ano-2026"],
-		["!!!", ""]
+		["🏠 Hogar", "hogar"]
 	])("turns %p into %p", (name, expected) => {
 		expect(toSectionCode(name)).toBe(expected);
 	});
+
+	it.each(["Привет", "日本語", "مرحبا", "!!!", "🏠"])(
+		"falls back to the fixed base code when %p leaves no latin letter or digit",
+		name => {
+			expect(toSectionCode(name)).toBe(FALLBACK_SECTION_CODE);
+		}
+	);
 
 	it("produces codes that match the section code pattern", () => {
 		expect(SECTION_CODE_PATTERN.test(toSectionCode("Ñandú & Café"))).toBe(
