@@ -1,3 +1,4 @@
+import { hashSync } from "bcrypt";
 import { DataSource, DeepPartial, ObjectLiteral, Repository } from "typeorm";
 
 import { Period } from "../../src/periods/entities/period.entity";
@@ -5,6 +6,10 @@ import { Section } from "../../src/sections/entities/section.entity";
 import { Transaction } from "../../src/transactions/entities/transaction.entity";
 import { User } from "../../src/users/entities/user.entity";
 import { testApp } from "./app.helper";
+
+export const DEFAULT_PASSWORD = "9f3a0c7e";
+
+const TEST_HASH_ROUNDS = 4;
 
 let sequence = 0;
 
@@ -39,6 +44,21 @@ export async function createUser(
 		},
 		overrides
 	);
+}
+
+export async function createUserWithPassword(
+	password = DEFAULT_PASSWORD,
+	overrides: DeepPartial<User> = {}
+): Promise<User> {
+	return await createUser(
+		Object.assign({}, overrides, {
+			password: hashSync(password, TEST_HASH_ROUNDS)
+		})
+	);
+}
+
+export function usersRepository(): Repository<User> {
+	return repositoryOf(User);
 }
 
 export async function createPeriod(

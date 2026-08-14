@@ -8,8 +8,24 @@ export function bearer(accessToken: string): string {
 	return `Bearer ${accessToken}`;
 }
 
-export async function signAccessToken(userId: string): Promise<string> {
-	return await testApp().get(JwtService).signAsync({ sub: userId });
+interface AccessTokenOptions {
+	expiresIn?: number;
+	secret?: string;
+}
+
+export async function signAccessToken(
+	userId: string,
+	{ expiresIn, secret }: AccessTokenOptions = {}
+): Promise<string> {
+	return await testApp()
+		.get(JwtService)
+		.signAsync(
+			{ sub: userId },
+			{
+				...(expiresIn === undefined ? {} : { expiresIn }),
+				...(secret === undefined ? {} : { secret })
+			}
+		);
 }
 
 export async function createUserWithSession(
