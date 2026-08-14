@@ -2,7 +2,6 @@ import {
 	ClassSerializerInterceptor,
 	HttpStatus,
 	INestApplication,
-	ValidationPipe,
 	VersioningType
 } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
@@ -11,6 +10,7 @@ import cookieParser from "cookie-parser";
 import helmet from "helmet";
 
 import corsConfig from "./common/config/cors.config";
+import { ExplicitParamsValidationPipe } from "./common/pipes/explicit-params-validation.pipe";
 
 export function configureApp(app: INestApplication): void {
 	const cors = app.get<ConfigType<typeof corsConfig>>(corsConfig.KEY);
@@ -22,7 +22,7 @@ export function configureApp(app: INestApplication): void {
 	app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });
 
 	app.useGlobalPipes(
-		new ValidationPipe({
+		new ExplicitParamsValidationPipe({
 			whitelist: true,
 			forbidNonWhitelisted: true,
 			transform: true,
