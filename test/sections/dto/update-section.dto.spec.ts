@@ -17,6 +17,18 @@ const failingFields = async (body: Record<string, unknown>) =>
 	);
 
 describe("UpdateSectionDto", () => {
+	it.each([
+		["sortOrder", 2_147_483_647, []],
+		["sortOrder", 2_147_483_648, ["sortOrder"]],
+		["shareValue", Number.MAX_SAFE_INTEGER, []],
+		["shareValue", 1e20, ["shareValue"]]
+	])(
+		"checks the upper bound of %s with %p",
+		async (field, value, expected) => {
+			expect(await failingFields({ [field]: value })).toEqual(expected);
+		}
+	);
+
 	it("accepts an empty body", async () => {
 		expect(await failingFields({})).toEqual([]);
 	});

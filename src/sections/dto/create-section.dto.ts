@@ -6,6 +6,7 @@ import {
 	IsOptional,
 	IsString,
 	Matches,
+	Max,
 	MaxLength,
 	Min,
 	ValidateIf
@@ -13,6 +14,7 @@ import {
 
 import { Trim } from "../../common/decorators/trim.decorator";
 import { SECTION_CODE_PATTERN } from "../helpers/to-section-code.helper";
+import { MAX_SHARE_VALUE, MAX_SORT_ORDER } from "../sections.constants";
 import type { SectionType } from "../types/section-type.type";
 import { SECTION_TYPES } from "../types/section-type.type";
 import type { ShareType } from "../types/share-type.type";
@@ -35,10 +37,20 @@ export class CreateSectionDto {
 	@MaxLength(500)
 	readonly description?: string;
 	@IsIn(SECTION_TYPES) readonly type: SectionType;
-	@ValidateIf(isDefined) @IsInt() @Min(0) readonly sortOrder?: number;
+	@ValidateIf(isDefined)
+	@IsInt()
+	@Min(0)
+	@Max(MAX_SORT_ORDER)
+	readonly sortOrder?: number;
+
 	@ValidateIf(isDefined) @IsBoolean() readonly countsInTotal?: boolean;
 	@ValidateIf(isDefined) @IsIn(SHARE_TYPES) readonly shareType?: ShareType;
-	@ValidateIf(isDefined) @IsInt() @Min(0) readonly shareValue?: number;
+
+	@ValidateIf(isDefined)
+	@IsInt()
+	@Min(0)
+	@Max(MAX_SHARE_VALUE)
+	readonly shareValue?: number;
 
 	@IsOptional()
 	@IsString()
