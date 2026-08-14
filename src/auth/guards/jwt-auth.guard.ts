@@ -5,6 +5,7 @@ import {
 	UnauthorizedException
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
+import { isUUID } from "class-validator";
 import { Request } from "express";
 
 import { UserNotFoundError } from "../../users/users.errors";
@@ -40,11 +41,14 @@ export class JwtAuthGuard implements CanActivate {
 	}
 
 	private async verify(token: string): Promise<JwtPayload> {
-		try {
-			return await this.jwtService.verifyAsync<JwtPayload>(token);
-		} catch {
-			throw new UnauthorizedException();
-		}
+		const payload = await this.jwtService
+			.verifyAsync<JwtPayload>(token)
+			.catch(() => {
+				throw new UnauthorizedException();
+			});
+		if (!isUUID(payload.sub)) throw new UnauthorizedException();
+
+		return payload;
 	}
 
 	private async findUser(id: string): Promise<AuthUser> {
