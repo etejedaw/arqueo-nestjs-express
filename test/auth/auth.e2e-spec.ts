@@ -99,10 +99,6 @@ async function createAda(
 
 useTestApp();
 
-beforeAll(async () => {
-	await testApp().listen(0);
-});
-
 describe("POST /api/v1/auth/login", () => {
 	describe("successful login", () => {
 		it("answers 200 with only the access token", async () => {

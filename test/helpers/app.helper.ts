@@ -9,6 +9,8 @@ import { AppModule } from "../../src/app.module";
 import { configureApp } from "../../src/app.setup";
 import { truncateAllTables } from "./database.helper";
 
+const LOCALHOST = "127.0.0.1";
+
 let currentApp: INestApplication<App> | undefined;
 
 const unlimitedThrottlerStorage: ThrottlerStorage = {
@@ -31,7 +33,7 @@ export async function createTestApp(): Promise<INestApplication<App>> {
 		logger: false
 	});
 	configureApp(app);
-	await app.init();
+	await app.listen(0, LOCALHOST);
 
 	return app;
 }
