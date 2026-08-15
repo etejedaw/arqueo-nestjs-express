@@ -24,7 +24,7 @@ const PASSWORD_PATH = "/api/v1/users/me/password";
 const LOGIN_PATH = "/api/v1/auth/login";
 const USER_RESPONSE_KEYS = ["email", "id", "name"];
 const MAX_NAME_LENGTH = 80;
-const NEW_PASSWORD = "arriendo-marzo-475000";
+const NEW_PASSWORD = "Arriendo475000";
 const WRONG_SECRET = "another-secret-that-is-not-the-app-one";
 const OVERSIZED_PASSWORD_LENGTH = 200_000;
 
@@ -764,32 +764,15 @@ describe("PATCH /api/v1/users/me/password", () => {
 		expect(response.status).toBe(200);
 	});
 
-	it("keeps the password exactly as sent, spaces included", async () => {
-		const user = await createUserWithPassword();
-		const authorization = bearer(await signAccessToken(user.id));
-		const password = "  with spaces  ";
-
-		const response = await api()
-			.patch(PASSWORD_PATH)
-			.set("Authorization", authorization)
-			.send({ password });
-
-		expect(response.status).toBe(204);
-		expect((await login(user.email, password)).status).toBe(200);
-		expectError(await login(user.email, password.trim()), 401);
-	});
-
 	it.each([
-		["emojis", "contraseña-🚀-segura"],
-		["cyrillic", "Привет-мир-123"],
-		["japanese", "日本語のパスワード"],
-		["only symbols", "!!!"],
-		["a single character", "x"],
-		["SQL injection", "' OR '1'='1'; --"],
-		["HTML", "<script>alert(1)</script>"]
+		["the shape of a generated password", "9f3a0c7e"],
+		["exactly 8 characters", "abcd1234"],
+		["only digits", "12345678"],
+		["upper and lower case letters", "ArriendoMarzo"],
+		["many characters", "a1".repeat(30)]
 	])(
 		"accepts a password with %s and lets the user log in",
-		async (_d, password) => {
+		async (_case, password) => {
 			const user = await createUserWithPassword();
 			const authorization = bearer(await signAccessToken(user.id));
 
@@ -800,6 +783,38 @@ describe("PATCH /api/v1/users/me/password", () => {
 
 			expect(response.status).toBe(204);
 			expect((await login(user.email, password)).status).toBe(200);
+		}
+	);
+
+	it.each([
+		["a single character", "x"],
+		["7 characters", "abc1234"],
+		["spaces around it", "  abcd1234  "],
+		["spaces inside", "abcd 1234"],
+		["a hyphen", "arriendo-marzo"],
+		["only symbols", "!!!!!!!!"],
+		["an accent", "contraseña1"],
+		["emojis", "password🚀🚀"],
+		["cyrillic", "Приветмир123"],
+		["japanese", "日本語のパスワード"],
+		["SQL injection", "' OR '1'='1'; --"],
+		["HTML", "<script>alert(1)</script>"]
+	])(
+		"rejects a password with %s and keeps the current one",
+		async (_case, password) => {
+			const user = await createUserWithPassword();
+			const authorization = bearer(await signAccessToken(user.id));
+
+			const response = await api()
+				.patch(PASSWORD_PATH)
+				.set("Authorization", authorization)
+				.send({ password });
+
+			expectValidationError(response, ["password"]);
+			expect((await storedUser(user.id)).password).toBe(user.password);
+			expect((await login(user.email, DEFAULT_PASSWORD)).status).toBe(
+				200
+			);
 		}
 	);
 
@@ -935,7 +950,7 @@ describe("PATCH /api/v1/users/me/password", () => {
 	it("never answers a server error when two changes run at the same time", async () => {
 		const user = await createUserWithPassword();
 		const authorization = bearer(await signAccessToken(user.id));
-		const passwords = ["first-new-password", "second-new-password"];
+		const passwords = ["FirstNewPassword1", "SecondNewPassword2"];
 
 		const responses = await Promise.all(
 			passwords.map(
