@@ -32,7 +32,10 @@ export class UsersService {
 		if (existing) throw new EmailAlreadyInUseError(createUserDto.email);
 
 		const user = this.usersRepository.create(createUserDto);
-		return await this.usersRepository.save(user);
+		const inserted = await this.insertUnlessDuplicated(user);
+		if (!inserted) throw new EmailAlreadyInUseError(createUserDto.email);
+
+		return user;
 	}
 
 	async findAll(scope: UserScope): Promise<User[]> {
@@ -159,5 +162,16 @@ export class UsersService {
 		const isActiveAdmin = activeAdmins.some(admin => admin.id === user.id);
 		if (isActiveAdmin && activeAdmins.length === 1)
 			throw new LastAdminError(user.id);
+	}
+
+	private async insertUnlessDuplicated(user: User): Promise<boolean> {
+		const result = await this.usersRepository
+			.createQueryBuilder()
+			.insert()
+			.values(user)
+			.orIgnore()
+			.execute();
+
+		return (result.raw as unknown[]).length > 0;
 	}
 }

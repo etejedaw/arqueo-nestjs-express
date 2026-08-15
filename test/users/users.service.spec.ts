@@ -51,8 +51,30 @@ function createManagerMock() {
 
 type ManagerMock = ReturnType<typeof createManagerMock>;
 
+interface InsertBuilderMock {
+	insert: jest.Mock<InsertBuilderMock>;
+	values: jest.Mock<InsertBuilderMock>;
+	orIgnore: jest.Mock<InsertBuilderMock>;
+	execute: jest.Mock<Promise<{ raw: unknown[] }>>;
+}
+
+function createInsertBuilderMock(): InsertBuilderMock {
+	const builder: InsertBuilderMock = {
+		insert: jest.fn(() => builder),
+		values: jest.fn(() => builder),
+		orIgnore: jest.fn(() => builder),
+		execute: jest.fn(() => Promise.resolve({ raw: [{ id: USER_ID }] }))
+	};
+
+	return builder;
+}
+
 function createRepositoryMock(manager: ManagerMock) {
+	const insertBuilder = createInsertBuilderMock();
+
 	return {
+		insertBuilder,
+		createQueryBuilder: jest.fn(() => insertBuilder),
 		create: jest.fn(),
 		save: jest.fn(),
 		find: jest.fn(),
@@ -107,20 +129,29 @@ describe("UsersService", () => {
 			password: "hashed-password"
 		};
 
-		it("saves the user when the email is free and returns the persisted entity", async () => {
+		it("inserts the user when the email is free and returns it", async () => {
 			const built = Object.assign(new User(), input);
-			const persisted = buildUser();
 			repository.findOne.mockResolvedValue(null);
 			repository.create.mockReturnValue(built);
-			repository.save.mockResolvedValue(persisted);
 
-			await expect(service.create(input)).resolves.toBe(persisted);
+			await expect(service.create(input)).resolves.toBe(built);
 			expect(repository.findOne).toHaveBeenCalledWith({
 				where: { email: input.email },
 				withDeleted: true
 			});
 			expect(repository.create).toHaveBeenCalledWith(input);
-			expect(repository.save).toHaveBeenCalledWith(built);
+			expect(repository.insertBuilder.values).toHaveBeenCalledWith(built);
+			expect(repository.insertBuilder.orIgnore).toHaveBeenCalled();
+		});
+
+		it("throws EmailAlreadyInUseError when another request inserts the email first", async () => {
+			repository.findOne.mockResolvedValue(null);
+			repository.create.mockReturnValue(Object.assign(new User(), input));
+			repository.insertBuilder.execute.mockResolvedValue({ raw: [] });
+
+			await expect(service.create(input)).rejects.toBeInstanceOf(
+				EmailAlreadyInUseError
+			);
 		});
 
 		it("throws EmailAlreadyInUseError without saving when an active user has the email", async () => {
@@ -130,7 +161,7 @@ describe("UsersService", () => {
 
 			await expect(result).rejects.toBeInstanceOf(EmailAlreadyInUseError);
 			await expect(result).rejects.toMatchObject({ email: input.email });
-			expect(repository.save).not.toHaveBeenCalled();
+			expect(repository.insertBuilder.execute).not.toHaveBeenCalled();
 		});
 
 		it("throws EmailAlreadyInUseError without saving when a deactivated user has the email", async () => {
@@ -141,14 +172,14 @@ describe("UsersService", () => {
 			await expect(service.create(input)).rejects.toBeInstanceOf(
 				EmailAlreadyInUseError
 			);
-			expect(repository.save).not.toHaveBeenCalled();
+			expect(repository.insertBuilder.execute).not.toHaveBeenCalled();
 		});
 
 		it("rethrows any error from saving untouched", async () => {
 			const error = new Error("connection lost");
 			repository.findOne.mockResolvedValue(null);
 			repository.create.mockReturnValue(Object.assign(new User(), input));
-			repository.save.mockRejectedValue(error);
+			repository.insertBuilder.execute.mockRejectedValue(error);
 
 			await expect(service.create(input)).rejects.toBe(error);
 		});
