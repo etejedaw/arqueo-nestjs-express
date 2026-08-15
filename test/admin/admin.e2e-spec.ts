@@ -50,7 +50,7 @@ const USER_RESPONSE_KEYS = [
 	"updatedAt"
 ];
 const WRONG_TYPE_VALUES: Record<string, unknown[]> = {
-	name: [9, true, null, [], ["Ada"], {}, { a: 1 }, ""],
+	name: [9, true, null, [], ["Ada"], {}, { a: 1 }, "", "   ", "a".repeat(81)],
 	email: [
 		9,
 		true,
@@ -75,7 +75,7 @@ const LITERAL_NAMES = [
 	"'; DROP TABLE users; --",
 	"<script>alert(1)</script>",
 	"Robert'); DROP TABLE users;--",
-	"a".repeat(300)
+	"a".repeat(80)
 ];
 
 type Method = "get" | "post" | "patch" | "delete";
@@ -605,6 +605,18 @@ describe("Admin users e2e", () => {
 				expectError(response, 422);
 			}
 		);
+
+		it("trims the name before validating and storing it", async () => {
+			const { authorization } = await adminSession();
+
+			const body = await createdBody(
+				authorization,
+				validBody({ name: `  ${"a".repeat(80)} \t ` })
+			);
+
+			expect(body.name).toBe("a".repeat(80));
+			expect((await storedUser(body.id))?.name).toBe("a".repeat(80));
+		});
 
 		it.each(LITERAL_NAMES)(
 			"stores the name %j exactly as sent",
