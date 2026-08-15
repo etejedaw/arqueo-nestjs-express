@@ -1,5 +1,7 @@
-import { IsNotEmpty, IsString } from "class-validator";
+import { IsString } from "class-validator";
+
+import { PasswordPolicy } from "../../common/decorators/password-policy.decorator";
 
 export class ChangePasswordDto {
-	@IsString() @IsNotEmpty() readonly password: string;
+	@IsString() @PasswordPolicy() readonly password: string;
 }
