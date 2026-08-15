@@ -97,5 +97,5 @@ docs: |-
   - `403 FORBIDDEN` — el usuario del token no es admin: `PermissionsGuard` no encuentra el permiso en su rol.
   - `409 EmailAlreadyInUseError` — ya existe un usuario con ese email, incluido uno desactivado: `UsersService.create` lo busca con `withDeleted`.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de llegar al `ValidationPipe`.
-  - `422 UNPROCESSABLE_ENTITY` — body inválido según el DTO: `name` vacío, email con formato incorrecto, `isAdmin` ausente o no booleano, o campos extra no permitidos (incluido `password`).
+  - `422 UNPROCESSABLE_ENTITY` — body inválido según el DTO: `name` vacío o de solo espacios (se recorta antes de validar), de más de 80 caracteres, email con formato incorrecto, `isAdmin` ausente o no booleano, o campos extra no permitidos (incluido `password`).
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

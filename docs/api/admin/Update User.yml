@@ -92,7 +92,7 @@ docs: |-
   - `403 FORBIDDEN` — el usuario del token no es admin: `PermissionsGuard` no encuentra el permiso en su rol.
   - `400 BAD_REQUEST` — `id` no es un UUID válido (`Validation failed (uuid is expected)`).
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de llegar al `ValidationPipe`.
-  - `422 UNPROCESSABLE_ENTITY` — body inválido según el DTO: `name` vacío, email con formato incorrecto, `isAdmin` no booleano, algún campo en `null`, o campos extra no permitidos (incluido `password`).
+  - `422 UNPROCESSABLE_ENTITY` — body inválido según el DTO: `name` vacío o de solo espacios (se recorta antes de validar), de más de 80 caracteres, email con formato incorrecto, `isAdmin` no booleano, algún campo en `null`, o campos extra no permitidos (incluido `password`).
   - `404 UserNotFoundError` — no existe ningún usuario activo con ese id; un usuario desactivado no se puede editar hasta reactivarlo.
   - `409 LastAdminError` — se manda `"isAdmin": false` para el único admin activo.
   - `409 EmailAlreadyInUseError` — el email nuevo ya lo tiene otro usuario, incluido uno desactivado: `UsersService.update` lo busca con `withDeleted` antes de guardar. Mandar el email que el usuario ya tiene no es un error.
