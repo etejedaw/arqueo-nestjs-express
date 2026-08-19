@@ -1,0 +1,42 @@
+# Business Rules
+
+Cómo lleva sus finanzas quien usa Arqueo. Son los hechos del negocio que el código implementa y que explican sus decisiones: si una de estas reglas cambia, cambia el código. Cada regla dice qué implica en el sistema; el cómo técnico está en [`architecture.md`](architecture.md). Una regla explica una decisión del código que sin ella sería ambigua; lo que se entiende leyendo el código, como los campos de una entidad o el valor de un límite, no va aquí. Cada regla nombra la decisión que explica, sin detallar cómo se implementa, y dice lo que hace el backend, no cómo lo muestra una pantalla. Lo que todavía no se construye (contactos, series, boletas, correos, integraciones) es planificación y no va aquí.
+
+## La instancia y sus cuentas
+
+- **Arqueo no es un servicio público: cada instancia la monta alguien para sí y para quienes elija.** Por eso no hay registro: el administrador crea las cuentas. Una instancia que arranca sin ningún administrador activo crea uno con una contraseña generada, que muestra una sola vez en el log de arranque; si no puede crearlo, la API arranca igual, para que se arregle en la base sin dejar la instancia caída.
+- **Las finanzas de cada persona son solo suyas.** Por eso cada dato financiero tiene un dueño y nadie más lo ve, tampoco el administrador: administra cuentas, no finanzas. Un administrador también lleva sus propias finanzas, así que tiene lo mismo que un usuario más la administración de cuentas.
+- **La instancia siempre necesita a alguien que la administre.** Puede haber varios administradores, y uno puede quitarle el rol, desactivar o borrar a otro, pero no al último administrador activo.
+- **Una persona se identifica por su email**, aunque esté desactivada. Por eso no puede haber dos cuentas con el mismo email, y a quien vuelve se le reactiva la cuenta en vez de crearle otra. El email solo lo cambia el administrador.
+- **Una cuenta se da de baja de dos formas:** desactivarla quita el acceso y se puede revertir; borrarla es definitivo y se lleva todas sus finanzas.
+- **El administrador entrega las contraseñas, no las elige.** La contraseña inicial y la de un reseteo se generan y se le muestran una sola vez para que se la haga llegar a la persona. Mientras esa contraseña no viaje por correo, el administrador la ve y podría entrar como el usuario: es un riesgo que se acepta en esta etapa. A una cuenta desactivada no se le resetea la contraseña: primero se reactiva.
+- **Cambiar la contraseña propia solo exige tener la sesión abierta**, sin pedir la actual. El costo aceptado es que un token válido de la cuenta, como una sesión abierta en otro equipo, basta para cambiarla y dejar fuera al dueño.
+
+## Moneda y hora
+
+- **Quien usa Arqueo vive en Chile y lleva sus cuentas en pesos chilenos.** Por eso los montos son enteros, sin decimales ni otras monedas, y las fechas se cuentan en hora de Santiago.
+
+## Los meses
+
+- **Las finanzas se llevan mes a mes, y cada mes es de una sola persona.** Por eso el mes es la raíz de los datos financieros: todo lo demás cuelga de él.
+- **Arqueo parte con el estado actual, sin migrar la historia, y sirve también para proyectar.** Por eso se puede crear cualquier mes, pasado o futuro, y no hay que crearlos en orden.
+- **Un mes nuevo parte como el anterior.** Por eso, al crear un mes, se copian las secciones del mes existente más cercano: el anterior más reciente o, si no hay, el siguiente. El primer mes de un usuario parte vacío, sin secciones predefinidas: cada persona arma las suyas.
+
+## Las secciones
+
+- **Cada mes agrupa sus montos en secciones de ingreso o de egreso, y lo que cambia en un mes no debe reescribir los anteriores.** Por eso las secciones son de cada mes: cambiar el nombre o la configuración de una sección afecta solo ese mes y los que se creen copiándolo después.
+- **Una misma sección tiene que poder seguirse a lo largo de los meses, aunque cambie de nombre.** Por eso cada sección tiene un código que la une con la del mismo código en otros meses: sale del nombre al crearla y no cambia al renombrarla, para que un cambio de nombre no corte su historia. Al crear una sección, quien la crea elige con cuál de los meses anteriores se conecta, o la deja como una sección nueva aunque se llame igual que otra.
+- **Dejar de usar una sección es no tenerla en los meses siguientes.** Por eso no se archiva: se quita de los meses en que ya no va, y crearla de nuevo con el mismo código la reconecta con su historia.
+- **Algunos gastos ya vienen incluidos en otro pago**, como las suscripciones que se cargan a una tarjeta cuyo pago ya se anota como egreso. Por eso una sección puede no sumar al total de egresos: su subtotal se ve, pero no se cuenta dos veces. Lo mismo pasa con las compras en cuotas que vienen en el pago de la tarjeta: quien las anota registra el pago de la tarjeta ya descontadas, y el sistema no lo concilia.
+
+## Los montos y la parte de cada uno
+
+- **Un gasto compartido se anota por lo que cuesta, no por lo que le toca pagar a uno.** Por eso cada fila guarda el monto real y la parte de su dueño, en porcentaje o como monto fijo, para que funcionen repartos que no son mitad y mitad. La parte se define en la sección y cada fila puede cambiarla; sin indicar nada, la parte es el monto completo.
+- **La parte de la otra persona no es un ingreso de quien anota el gasto**: la paga ella directamente. Por eso los subtotales y los totales del mes usan solo la parte propia.
+- **Las dos partes de un gasto tienen que sumar el total.** Por eso la parte propia se redondea a peso y la otra persona recibe el total menos esa parte.
+- **Un monto puede ser negativo**, como una deuda que se va descontando. Por eso los montos de las filas y de sus ítems tienen signo.
+- **Un monto que se compone de varios debe poder explicarse.** Por eso una fila puede tener ítems de detalle, en un solo nivel, cada uno con su descripción, su monto con signo, su fecha y, si corresponde, la parte que se divide; si tiene ítems, el monto de la fila es la suma de ellos.
+
+## El resumen del mes
+
+- **El balance del mes es lo que entra menos lo que sale, contando solo lo que le toca a cada uno.** Los ingresos suman la parte propia de las secciones de ingreso, los egresos suman la parte propia de las secciones de egreso que cuentan en el total, y el balance es la diferencia. Los totales se calculan al consultar y no se guardan, para que nunca queden desfasados de sus filas.
