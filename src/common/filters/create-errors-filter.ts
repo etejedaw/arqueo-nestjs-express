@@ -2,34 +2,29 @@ import {
 	ArgumentsHost,
 	Catch,
 	ExceptionFilter,
-	HttpException,
-	InternalServerErrorException,
+	HttpStatus,
 	Type
 } from "@nestjs/common";
-import { Response } from "express";
 
-type ErrorClass = abstract new (...args: never[]) => Error;
-type ExceptionClass = new (message: string) => HttpException;
-
-export type ErrorMapping = readonly [ErrorClass, ExceptionClass];
+import { DomainError } from "../errors/domain.error";
+import type { ErrorMapping } from "./error-mapping.type";
+import { sendError } from "./send-error";
 
 export function createErrorsFilter(
 	mappings: readonly ErrorMapping[]
 ): Type<ExceptionFilter> {
 	@Catch(...mappings.map(([ErrorClass]) => ErrorClass))
-	class ErrorsFilter implements ExceptionFilter<Error> {
-		catch(error: Error, host: ArgumentsHost): void {
+	class ErrorsFilter implements ExceptionFilter<DomainError> {
+		catch(error: DomainError, host: ArgumentsHost): void {
 			const mapping = mappings.find(
 				([ErrorClass]) => error instanceof ErrorClass
 			);
-			const exception = mapping
-				? new mapping[1](error.message)
-				: new InternalServerErrorException();
 
-			host.switchToHttp()
-				.getResponse<Response>()
-				.status(exception.getStatus())
-				.json(exception.getResponse());
+			sendError(host, {
+				statusCode: mapping?.[1] ?? HttpStatus.INTERNAL_SERVER_ERROR,
+				code: error.code,
+				message: error.message
+			});
 		}
 	}
 

@@ -1,30 +1,34 @@
-import { ConflictException, NotFoundException } from "@nestjs/common";
+import { HttpStatus } from "@nestjs/common";
 
+import { DomainError } from "../common/errors/domain.error";
 import { createErrorsFilter } from "../common/filters/create-errors-filter";
 
-export class UserNotFoundError extends Error {
+export class UserNotFoundError extends DomainError {
+	readonly code = "USER_NOT_FOUND";
+
 	constructor(readonly userId: string) {
-		super(`User ${userId} not found`);
-		this.name = "UserNotFoundError";
+		super("El usuario no existe");
 	}
 }
 
-export class EmailAlreadyInUseError extends Error {
+export class EmailAlreadyInUseError extends DomainError {
+	readonly code = "EMAIL_ALREADY_IN_USE";
+
 	constructor(readonly email: string) {
-		super(`Email ${email} is already in use`);
-		this.name = "EmailAlreadyInUseError";
+		super("Ya existe un usuario con ese email");
 	}
 }
 
-export class LastAdminError extends Error {
+export class LastAdminError extends DomainError {
+	readonly code = "LAST_ADMIN";
+
 	constructor(readonly userId: string) {
-		super(`User ${userId} is the last active admin`);
-		this.name = "LastAdminError";
+		super("No se puede dejar la instancia sin un administrador activo");
 	}
 }
 
 export const UsersErrorsFilter = createErrorsFilter([
-	[UserNotFoundError, NotFoundException],
-	[EmailAlreadyInUseError, ConflictException],
-	[LastAdminError, ConflictException]
+	[UserNotFoundError, HttpStatus.NOT_FOUND],
+	[EmailAlreadyInUseError, HttpStatus.CONFLICT],
+	[LastAdminError, HttpStatus.CONFLICT]
 ]);

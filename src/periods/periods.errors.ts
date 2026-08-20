@@ -1,43 +1,43 @@
-import {
-	BadRequestException,
-	ConflictException,
-	NotFoundException
-} from "@nestjs/common";
+import { HttpStatus } from "@nestjs/common";
 
+import { DomainError } from "../common/errors/domain.error";
 import { createErrorsFilter } from "../common/filters/create-errors-filter";
 
-export class PeriodNotFoundError extends Error {
+export class PeriodNotFoundError extends DomainError {
+	readonly code = "PERIOD_NOT_FOUND";
+
 	constructor(
 		readonly year: number,
 		readonly month: number
 	) {
-		super(`Period ${year}-${month} not found`);
-		this.name = "PeriodNotFoundError";
+		super("El mes no existe");
 	}
 }
 
-export class PeriodAlreadyExistsError extends Error {
+export class PeriodAlreadyExistsError extends DomainError {
+	readonly code = "PERIOD_ALREADY_EXISTS";
+
 	constructor(
 		readonly year: number,
 		readonly month: number
 	) {
-		super(`Period ${year}-${month} already exists`);
-		this.name = "PeriodAlreadyExistsError";
+		super("Ese mes ya existe");
 	}
 }
 
-export class InvalidPeriodError extends Error {
+export class InvalidPeriodError extends DomainError {
+	readonly code = "INVALID_PERIOD";
+
 	constructor(
 		readonly year: number,
 		readonly month: number
 	) {
-		super(`Period ${year}-${month} is out of range`);
-		this.name = "InvalidPeriodError";
+		super("El mes está fuera del rango permitido");
 	}
 }
 
 export const PeriodsErrorsFilter = createErrorsFilter([
-	[PeriodNotFoundError, NotFoundException],
-	[PeriodAlreadyExistsError, ConflictException],
-	[InvalidPeriodError, BadRequestException]
+	[PeriodNotFoundError, HttpStatus.NOT_FOUND],
+	[PeriodAlreadyExistsError, HttpStatus.CONFLICT],
+	[InvalidPeriodError, HttpStatus.BAD_REQUEST]
 ]);
