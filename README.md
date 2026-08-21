@@ -7,7 +7,7 @@ App de finanzas personales que reemplaza una planilla Excel de control mensual: 
 ## Stack
 
 - NestJS 11 + TypeORM + PostgreSQL
-- Rutas versionadas bajo `/api/v1`
+- Rutas versionadas bajo `/v1`
 
 ## Desarrollo local
 
