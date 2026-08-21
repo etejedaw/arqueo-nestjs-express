@@ -1,6 +1,7 @@
 import databaseConfig from "../../../src/common/config/database.config";
 import { CreateUsersTable1789444724360 } from "../../../src/database/migrations/1789444724360-CreateUsersTable";
 import { CreateBudgetTables1797805436196 } from "../../../src/database/migrations/1797805436196-CreateBudgetTables";
+import { CreateRefreshTokensTable1797818558903 } from "../../../src/database/migrations/1797818558903-CreateRefreshTokensTable";
 import { SnakeNamingStrategy } from "../../../src/database/snake-naming.strategy";
 
 describe("databaseConfig", () => {
@@ -73,7 +74,8 @@ describe("databaseConfig", () => {
 	it("registers the migrations in order", () => {
 		expect(databaseConfig().migrations).toEqual([
 			CreateUsersTable1789444724360,
-			CreateBudgetTables1797805436196
+			CreateBudgetTables1797805436196,
+			CreateRefreshTokensTable1797818558903
 		]);
 	});
 
