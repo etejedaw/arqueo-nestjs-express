@@ -25,38 +25,40 @@ const isDefined = (_object: unknown, value: unknown): boolean =>
 
 export class CreateSectionDto {
 	@Trim()
+	@Matches(/[\p{L}\p{N}]/u)
+	@MaxLength(80)
 	@IsString()
 	@IsNotEmpty()
-	@MaxLength(80)
-	@Matches(/[\p{L}\p{N}]/u)
 	readonly name: string;
 
-	@IsOptional()
 	@Trim()
-	@IsString()
 	@MaxLength(500)
+	@IsString()
+	@IsOptional()
 	readonly description?: string;
+
 	@IsIn(SECTION_TYPES) readonly type: SectionType;
-	@ValidateIf(isDefined)
-	@IsInt()
-	@Min(0)
+
 	@Max(MAX_SORT_ORDER)
+	@Min(0)
+	@IsInt()
+	@ValidateIf(isDefined)
 	readonly sortOrder?: number;
 
-	@ValidateIf(isDefined) @IsBoolean() readonly countsInTotal?: boolean;
-	@ValidateIf(isDefined) @IsIn(SHARE_TYPES) readonly shareType?: ShareType;
+	@IsBoolean() @ValidateIf(isDefined) readonly countsInTotal?: boolean;
+	@IsIn(SHARE_TYPES) @ValidateIf(isDefined) readonly shareType?: ShareType;
 
-	@ValidateIf(isDefined)
-	@IsInt()
-	@Min(0)
 	@Max(MAX_SHARE_VALUE)
+	@Min(0)
+	@IsInt()
+	@ValidateIf(isDefined)
 	readonly shareValue?: number;
 
-	@IsOptional()
-	@IsString()
-	@MaxLength(80)
 	@Matches(SECTION_CODE_PATTERN)
+	@MaxLength(80)
+	@IsString()
+	@IsOptional()
 	readonly code?: string;
 
-	@IsOptional() @IsBoolean() readonly connect?: boolean;
+	@IsBoolean() @IsOptional() readonly connect?: boolean;
 }
