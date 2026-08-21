@@ -1,31 +1,34 @@
-import {
-	ArgumentsHost,
-	ConflictException,
-	NotFoundException
-} from "@nestjs/common";
+import { ArgumentsHost, HttpStatus } from "@nestjs/common";
 import { FILTER_CATCH_EXCEPTIONS } from "@nestjs/common/constants";
 
+import { DomainError } from "../../../src/common/errors/domain.error";
 import { createErrorsFilter } from "../../../src/common/filters/create-errors-filter";
 
-class RecordNotFoundError extends Error {
+class RecordNotFoundError extends DomainError {
+	readonly code = "RECORD_NOT_FOUND";
+
 	constructor() {
-		super("Record 42 not found");
+		super("El registro no existe");
 	}
 }
 
-class DuplicateRecordError extends Error {
+class DuplicateRecordError extends DomainError {
+	readonly code = "DUPLICATE_RECORD";
+
 	constructor() {
-		super("Record 42 already exists");
+		super("El registro ya existe");
 	}
 }
 
 class ArchivedRecordNotFoundError extends RecordNotFoundError {}
 
-class UnmappedError extends Error {}
+class OtherError extends DomainError {
+	readonly code = "OTHER";
+}
 
 const RecordsErrorsFilter = createErrorsFilter([
-	[RecordNotFoundError, NotFoundException],
-	[DuplicateRecordError, ConflictException]
+	[RecordNotFoundError, HttpStatus.NOT_FOUND],
+	[DuplicateRecordError, HttpStatus.CONFLICT]
 ]);
 
 function createHostMock() {
@@ -41,33 +44,33 @@ function createHostMock() {
 }
 
 describe("createErrorsFilter", () => {
-	it("answers a mapped error with the status and body of its exception", () => {
+	it("answers a mapped error with its status, code and message", () => {
 		const { host, response } = createHostMock();
 
 		new RecordsErrorsFilter().catch(new RecordNotFoundError(), host);
 
 		expect(response.status).toHaveBeenCalledWith(404);
 		expect(response.json).toHaveBeenCalledWith({
-			message: "Record 42 not found",
-			error: "Not Found",
-			statusCode: 404
+			statusCode: 404,
+			code: "RECORD_NOT_FOUND",
+			message: "El registro no existe"
 		});
 	});
 
-	it("uses the exception mapped to each error", () => {
+	it("uses the status mapped to each error", () => {
 		const { host, response } = createHostMock();
 
 		new RecordsErrorsFilter().catch(new DuplicateRecordError(), host);
 
 		expect(response.status).toHaveBeenCalledWith(409);
 		expect(response.json).toHaveBeenCalledWith({
-			message: "Record 42 already exists",
-			error: "Conflict",
-			statusCode: 409
+			statusCode: 409,
+			code: "DUPLICATE_RECORD",
+			message: "El registro ya existe"
 		});
 	});
 
-	it("answers a subclass with the exception of its mapped parent", () => {
+	it("answers a subclass with the status of its mapped parent", () => {
 		const { host, response } = createHostMock();
 
 		new RecordsErrorsFilter().catch(
@@ -76,18 +79,9 @@ describe("createErrorsFilter", () => {
 		);
 
 		expect(response.status).toHaveBeenCalledWith(404);
-	});
-
-	it("answers 500 without exposing the message when the error is not mapped", () => {
-		const { host, response } = createHostMock();
-
-		new RecordsErrorsFilter().catch(new UnmappedError("secret"), host);
-
-		expect(response.status).toHaveBeenCalledWith(500);
-		expect(response.json).toHaveBeenCalledWith({
-			message: "Internal Server Error",
-			statusCode: 500
-		});
+		expect(response.json).toHaveBeenCalledWith(
+			expect.objectContaining({ code: "RECORD_NOT_FOUND" })
+		);
 	});
 
 	it("catches exactly the mapped error classes", () => {
@@ -98,13 +92,13 @@ describe("createErrorsFilter", () => {
 
 	it("creates an independent filter class for each table", () => {
 		const OtherErrorsFilter = createErrorsFilter([
-			[UnmappedError, ConflictException]
+			[OtherError, HttpStatus.CONFLICT]
 		]);
 
 		expect(OtherErrorsFilter).not.toBe(RecordsErrorsFilter);
 		expect(
 			Reflect.getMetadata(FILTER_CATCH_EXCEPTIONS, OtherErrorsFilter)
-		).toEqual([UnmappedError]);
+		).toEqual([OtherError]);
 		expect(
 			Reflect.getMetadata(FILTER_CATCH_EXCEPTIONS, RecordsErrorsFilter)
 		).toEqual([RecordNotFoundError, DuplicateRecordError]);
