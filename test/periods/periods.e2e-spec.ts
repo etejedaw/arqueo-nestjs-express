@@ -19,7 +19,7 @@ import {
 } from "../helpers/factories.helper";
 import { expectError, keysOf } from "../helpers/http.helper";
 
-const PERIODS_PATH = "/api/v1/periods";
+const PERIODS_PATH = "/v1/periods";
 const PERIOD_KEYS = ["id", "month", "year"];
 const MIN_YEAR = 2000;
 const MAX_YEAR = 2100;
@@ -44,11 +44,11 @@ async function sessionOfDeletedUser(): Promise<string> {
 
 useTestApp();
 
-describe("GET /api/v1/periods", () => {
+describe("GET /v1/periods", () => {
 	it("rejects a request without a session", async () => {
 		const response = await api().get(PERIODS_PATH);
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects a garbage token", async () => {
@@ -56,7 +56,7 @@ describe("GET /api/v1/periods", () => {
 			.get(PERIODS_PATH)
 			.set("Authorization", "Bearer not-a-token");
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects an authorization header that is not a bearer token", async () => {
@@ -66,7 +66,7 @@ describe("GET /api/v1/periods", () => {
 			.get(PERIODS_PATH)
 			.set("Authorization", authorization.replace("Bearer ", "Basic "));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects the token of a deleted user", async () => {
@@ -76,7 +76,7 @@ describe("GET /api/v1/periods", () => {
 			.get(PERIODS_PATH)
 			.set("Authorization", authorization);
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("answers an empty list when the user has no periods", async () => {
@@ -158,7 +158,7 @@ describe("GET /api/v1/periods", () => {
 	});
 });
 
-describe("GET /api/v1/periods/:year/:month", () => {
+describe("GET /v1/periods/:year/:month", () => {
 	it("answers the period with its exact shape", async () => {
 		const { user, authorization } = await createUserWithSession();
 		const period = await createPeriod(user.id, 2026, 9);
@@ -187,7 +187,7 @@ describe("GET /api/v1/periods/:year/:month", () => {
 	it("rejects a request without a session", async () => {
 		const response = await api().get(periodPath(2026, 9));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects the token of a deleted user", async () => {
@@ -197,7 +197,7 @@ describe("GET /api/v1/periods/:year/:month", () => {
 			.get(periodPath(2026, 9))
 			.set("Authorization", authorization);
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("answers 404 when the period does not exist", async () => {
@@ -207,7 +207,7 @@ describe("GET /api/v1/periods/:year/:month", () => {
 			.get(periodPath(2026, 9))
 			.set("Authorization", authorization);
 
-		expectError(response, 404);
+		expectError(response, 404, "PERIOD_NOT_FOUND");
 	});
 
 	it("answers 404 for the period of another user, as if it did not exist", async () => {
@@ -219,7 +219,7 @@ describe("GET /api/v1/periods/:year/:month", () => {
 			.get(periodPath(2026, 9))
 			.set("Authorization", authorization);
 
-		expectError(response, 404);
+		expectError(response, 404, "PERIOD_NOT_FOUND");
 	});
 
 	it.each([
@@ -236,7 +236,7 @@ describe("GET /api/v1/periods/:year/:month", () => {
 			.get(periodPath(year, month))
 			.set("Authorization", authorization);
 
-		expectError(response, 400);
+		expectError(response, 400, "INVALID_PERIOD");
 	});
 
 	it.each([
@@ -278,7 +278,7 @@ describe("GET /api/v1/periods/:year/:month", () => {
 	});
 });
 
-describe("DELETE /api/v1/periods/:year/:month", () => {
+describe("DELETE /v1/periods/:year/:month", () => {
 	it("deletes the period with its sections and rows", async () => {
 		const { user, authorization } = await createUserWithSession();
 		const period = await createPeriod(user.id, 2026, 9);
@@ -352,7 +352,7 @@ describe("DELETE /api/v1/periods/:year/:month", () => {
 			.delete(periodPath(2026, 9))
 			.set("Authorization", authorization);
 
-		expectError(response, 404);
+		expectError(response, 404, "PERIOD_NOT_FOUND");
 		expect(await periodsOf(user.id)).toHaveLength(1);
 		expect(await sectionsOf(period.id)).toHaveLength(1);
 	});
@@ -364,7 +364,7 @@ describe("DELETE /api/v1/periods/:year/:month", () => {
 			.delete(periodPath(2026, 9))
 			.set("Authorization", authorization);
 
-		expectError(response, 404);
+		expectError(response, 404, "PERIOD_NOT_FOUND");
 	});
 
 	it("answers 404 the second time the same period is deleted", async () => {
@@ -379,7 +379,7 @@ describe("DELETE /api/v1/periods/:year/:month", () => {
 			.set("Authorization", authorization);
 
 		expect(first.status).toBe(204);
-		expectError(second, 404);
+		expectError(second, 404, "PERIOD_NOT_FOUND");
 	});
 
 	it("never answers a 500 when the same period is deleted twice in parallel", async () => {
@@ -413,7 +413,7 @@ describe("DELETE /api/v1/periods/:year/:month", () => {
 			.get(periodPath(2026, 9))
 			.set("Authorization", authorization);
 
-		expectError(response, 404);
+		expectError(response, 404, "PERIOD_NOT_FOUND");
 	});
 
 	it("rejects a request without a session and keeps the period", async () => {
@@ -422,7 +422,7 @@ describe("DELETE /api/v1/periods/:year/:month", () => {
 
 		const response = await api().delete(periodPath(2026, 9));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 		expect(await periodsOf(user.id)).toHaveLength(1);
 	});
 
@@ -433,7 +433,7 @@ describe("DELETE /api/v1/periods/:year/:month", () => {
 			.delete(periodPath(2026, 9))
 			.set("Authorization", authorization);
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it.each([

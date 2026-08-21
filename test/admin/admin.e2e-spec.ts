@@ -26,13 +26,14 @@ import {
 } from "../helpers/factories.helper";
 import {
 	expectError,
+	expectUnknownFields,
 	expectValidationError,
 	keysOf
 } from "../helpers/http.helper";
 
-const USERS_PATH = "/api/v1/admin/users";
-const LOGIN_PATH = "/api/v1/auth/login";
-const PROFILE_PATH = "/api/v1/users/me";
+const USERS_PATH = "/v1/admin/users";
+const LOGIN_PATH = "/v1/auth/login";
+const PROFILE_PATH = "/v1/users/me";
 const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
 const NOT_UUIDS = ["abc", "123", "00000000-0000-0000-0000", "null", "9.5"];
 const PASSWORD_PATTERN = /^[0-9a-f]{8}$/;
@@ -296,7 +297,7 @@ describe("Admin users e2e", () => {
 
 			const response = await callEndpoint(endpoint, target.id);
 
-			expectError(response, 401);
+			expectError(response, 401, "UNAUTHORIZED");
 		});
 
 		it.each([
@@ -313,7 +314,7 @@ describe("Admin users e2e", () => {
 				authorization
 			);
 
-			expectError(response, 401);
+			expectError(response, 401, "UNAUTHORIZED");
 		});
 
 		it("responds 401 with an expired token", async () => {
@@ -327,7 +328,7 @@ describe("Admin users e2e", () => {
 				bearer(token)
 			);
 
-			expectError(response, 401);
+			expectError(response, 401, "UNAUTHORIZED");
 		});
 
 		it("responds 401 with a token signed with another secret", async () => {
@@ -343,7 +344,7 @@ describe("Admin users e2e", () => {
 				bearer(token)
 			);
 
-			expectError(response, 401);
+			expectError(response, 401, "UNAUTHORIZED");
 		});
 
 		it("responds 401 with the token of a deleted admin", async () => {
@@ -358,7 +359,7 @@ describe("Admin users e2e", () => {
 				authorization
 			);
 
-			expectError(response, 401);
+			expectError(response, 401, "UNAUTHORIZED");
 		});
 
 		it("responds 401 with the token of a deactivated admin", async () => {
@@ -373,7 +374,7 @@ describe("Admin users e2e", () => {
 				authorization
 			);
 
-			expectError(response, 401);
+			expectError(response, 401, "UNAUTHORIZED");
 		});
 
 		it("responds 403 to a regular user without touching anything", async () => {
@@ -387,7 +388,7 @@ describe("Admin users e2e", () => {
 				authorization
 			);
 
-			expectError(response, 403);
+			expectError(response, 403, "FORBIDDEN");
 			expect(await usersCount()).toBe(before);
 			const stored = await storedUser(target.id);
 			expect(stored?.name).toBe("Intacto");
@@ -405,7 +406,7 @@ describe("Admin users e2e", () => {
 					authorization
 				);
 
-				expectError(response, 400);
+				expectError(response, 400, "BAD_REQUEST");
 			});
 
 			it("responds 404 for an unknown uuid", async () => {
@@ -417,7 +418,7 @@ describe("Admin users e2e", () => {
 					authorization
 				);
 
-				expectError(response, 404);
+				expectError(response, 404, "USER_NOT_FOUND");
 			});
 		}
 	});
@@ -525,7 +526,7 @@ describe("Admin users e2e", () => {
 
 			const response = await getUsers(bearer(accessToken));
 
-			expectError(response, 403);
+			expectError(response, 403, "FORBIDDEN");
 		});
 
 		it.each(["name", "email", "isAdmin"])(
@@ -578,12 +579,7 @@ describe("Admin users e2e", () => {
 				validBody({ password: "elegida1" })
 			);
 
-			expectError(response, 422);
-			expect(response.body).toMatchObject({
-				message: expect.arrayContaining([
-					"property password should not exist"
-				]) as string[]
-			});
+			expectUnknownFields(response, ["password"]);
 			expect(await usersCount()).toBe(before);
 		});
 
@@ -602,7 +598,7 @@ describe("Admin users e2e", () => {
 					validBody({ [field]: value })
 				);
 
-				expectError(response, 422);
+				expectError(response, 422, "VALIDATION_FAILED");
 			}
 		);
 
@@ -643,7 +639,7 @@ describe("Admin users e2e", () => {
 				.set("Content-Type", "application/json")
 				.send("{not json");
 
-			expectError(response, 400);
+			expectError(response, 400, "BAD_REQUEST");
 		});
 
 		it("responds 422 when the body is missing", async () => {
@@ -653,7 +649,7 @@ describe("Admin users e2e", () => {
 				.post(USERS_PATH)
 				.set("Authorization", authorization);
 
-			expectError(response, 422);
+			expectError(response, 422, "VALIDATION_FAILED");
 		});
 
 		it("responds 422 when the body is an array", async () => {
@@ -672,7 +668,7 @@ describe("Admin users e2e", () => {
 
 			const response = await postUser(authorization, validBody());
 
-			expectError(response, 409);
+			expectError(response, 409, "EMAIL_ALREADY_IN_USE");
 			expect(await usersCount()).toBe(before);
 		});
 
@@ -685,7 +681,7 @@ describe("Admin users e2e", () => {
 				validBody({ email: "ADA@Arqueo.TEST" })
 			);
 
-			expectError(response, 409);
+			expectError(response, 409, "EMAIL_ALREADY_IN_USE");
 		});
 
 		it("responds 409 for the same email with surrounding spaces", async () => {
@@ -697,7 +693,7 @@ describe("Admin users e2e", () => {
 				validBody({ email: "  ada@arqueo.test  " })
 			);
 
-			expectError(response, 409);
+			expectError(response, 409, "EMAIL_ALREADY_IN_USE");
 		});
 
 		it("responds 409 for the email of a deactivated user", async () => {
@@ -710,7 +706,7 @@ describe("Admin users e2e", () => {
 
 			const response = await postUser(authorization, validBody());
 
-			expectError(response, 409);
+			expectError(response, 409, "EMAIL_ALREADY_IN_USE");
 			expect(await usersCount()).toBe(before);
 		});
 
@@ -721,7 +717,7 @@ describe("Admin users e2e", () => {
 			const second = await postUser(authorization, validBody());
 
 			expect(first.status).toBe(201);
-			expectError(second, 409);
+			expectError(second, 409, "EMAIL_ALREADY_IN_USE");
 			expect(
 				await usersRepository().countBy({ email: "ada@arqueo.test" })
 			).toBe(1);
@@ -906,7 +902,7 @@ describe("Admin users e2e", () => {
 
 			const response = await getUser(authorization, target.id);
 
-			expectError(response, 404);
+			expectError(response, 404, "USER_NOT_FOUND");
 		});
 	});
 
@@ -1041,7 +1037,7 @@ describe("Admin users e2e", () => {
 				password: "elegida1"
 			});
 
-			expectError(response, 422);
+			expectError(response, 422, "VALIDATION_FAILED");
 			expect((await storedUser(target.id))?.password).toBe(
 				target.password
 			);
@@ -1061,7 +1057,7 @@ describe("Admin users e2e", () => {
 					[field]: value
 				});
 
-				expectError(response, 422);
+				expectError(response, 422, "VALIDATION_FAILED");
 			}
 		);
 
@@ -1091,7 +1087,7 @@ describe("Admin users e2e", () => {
 				.set("Content-Type", "application/json")
 				.send("{not json");
 
-			expectError(response, 400);
+			expectError(response, 400, "BAD_REQUEST");
 		});
 
 		it("responds 409 when another user already has the email", async () => {
@@ -1103,7 +1099,7 @@ describe("Admin users e2e", () => {
 				email: "TAKEN@arqueo.test"
 			});
 
-			expectError(response, 409);
+			expectError(response, 409, "EMAIL_ALREADY_IN_USE");
 			expect((await storedUser(target.id))?.email).toBe(target.email);
 			expect((await storedUser(other.id))?.email).toBe(
 				"taken@arqueo.test"
@@ -1122,7 +1118,7 @@ describe("Admin users e2e", () => {
 				email: "ghost@arqueo.test"
 			});
 
-			expectError(response, 409);
+			expectError(response, 409, "EMAIL_ALREADY_IN_USE");
 		});
 
 		it("answers one 200 and one 409 for two users racing for the same email", async () => {
@@ -1152,7 +1148,7 @@ describe("Admin users e2e", () => {
 				isAdmin: false
 			});
 
-			expectError(response, 409);
+			expectError(response, 409, "LAST_ADMIN");
 			expect((await storedUser(user.id))?.isAdmin).toBe(true);
 		});
 
@@ -1178,7 +1174,7 @@ describe("Admin users e2e", () => {
 				isAdmin: false
 			});
 
-			expectError(response, 409);
+			expectError(response, 409, "LAST_ADMIN");
 		});
 
 		it("takes admin access away from the next request when the user loses isAdmin", async () => {
@@ -1190,7 +1186,7 @@ describe("Admin users e2e", () => {
 			});
 
 			expect(response.status).toBe(200);
-			expectError(await getUsers(authorization), 403);
+			expectError(await getUsers(authorization), 403, "FORBIDDEN");
 			expect((await getUsers(other.authorization)).status).toBe(200);
 		});
 
@@ -1221,7 +1217,7 @@ describe("Admin users e2e", () => {
 				name: "Nuevo"
 			});
 
-			expectError(response, 404);
+			expectError(response, 404, "USER_NOT_FOUND");
 			expect((await storedUser(target.id))?.name).toBe(target.name);
 		});
 
@@ -1234,7 +1230,7 @@ describe("Admin users e2e", () => {
 				name: "Nuevo"
 			});
 
-			expectError(response, 404);
+			expectError(response, 404, "USER_NOT_FOUND");
 		});
 	});
 
@@ -1264,7 +1260,7 @@ describe("Admin users e2e", () => {
 			const withOld = await login(target.email, DEFAULT_PASSWORD);
 
 			expect(withNew.status).toBe(200);
-			expectError(withOld, 401);
+			expectError(withOld, 401, "INVALID_CREDENTIALS");
 		});
 
 		it("stores the new password hashed", async () => {
@@ -1303,7 +1299,8 @@ describe("Admin users e2e", () => {
 					target.email,
 					(first.body as { password: string }).password
 				),
-				401
+				401,
+				"INVALID_CREDENTIALS"
 			);
 		});
 
@@ -1340,7 +1337,7 @@ describe("Admin users e2e", () => {
 
 			const response = await resetPassword(authorization, target.id);
 
-			expectError(response, 404);
+			expectError(response, 404, "USER_NOT_FOUND");
 			expect((await storedUser(target.id))?.password).toBe(
 				target.password
 			);
@@ -1369,7 +1366,11 @@ describe("Admin users e2e", () => {
 			expect(response.status).toBe(200);
 			const { password } = response.body as { password: string };
 			expect((await login(admin.email, password)).status).toBe(200);
-			expectError(await login(admin.email, DEFAULT_PASSWORD), 401);
+			expectError(
+				await login(admin.email, DEFAULT_PASSWORD),
+				401,
+				"INVALID_CREDENTIALS"
+			);
 		});
 
 		it("never answers 500 for parallel resets and leaves a working password", async () => {
@@ -1474,7 +1475,11 @@ describe("Admin users e2e", () => {
 
 			await deactivate(authorization, target.id);
 
-			expectError(await login(target.email, DEFAULT_PASSWORD), 401);
+			expectError(
+				await login(target.email, DEFAULT_PASSWORD),
+				401,
+				"INVALID_CREDENTIALS"
+			);
 		});
 
 		it("lets an admin deactivate themselves while another admin remains", async () => {
@@ -1484,7 +1489,7 @@ describe("Admin users e2e", () => {
 			const response = await deactivate(authorization, user.id);
 
 			expect(response.status).toBe(204);
-			expectError(await getUsers(authorization), 401);
+			expectError(await getUsers(authorization), 401, "UNAUTHORIZED");
 		});
 
 		it("responds 409 for the last active admin", async () => {
@@ -1493,7 +1498,7 @@ describe("Admin users e2e", () => {
 
 			const response = await deactivate(authorization, user.id);
 
-			expectError(response, 409);
+			expectError(response, 409, "LAST_ADMIN");
 			expect((await storedUser(user.id))?.deletedAt).toBeNull();
 			expect((await getUsers(authorization)).status).toBe(200);
 		});
@@ -1504,7 +1509,7 @@ describe("Admin users e2e", () => {
 
 			const response = await deactivate(authorization, user.id);
 
-			expectError(response, 409);
+			expectError(response, 409, "LAST_ADMIN");
 		});
 
 		it("responds 204 when deactivating an already deactivated admin", async () => {
@@ -1601,7 +1606,11 @@ describe("Admin users e2e", () => {
 			const { authorization } = await adminSession();
 			const other = await adminSession();
 			await deactivate(authorization, other.user.id);
-			expectError(await getUsers(other.authorization), 401);
+			expectError(
+				await getUsers(other.authorization),
+				401,
+				"UNAUTHORIZED"
+			);
 
 			await reactivate(authorization, other.user.id);
 
@@ -1618,7 +1627,8 @@ describe("Admin users e2e", () => {
 					authorization,
 					validBody({ email: "back@arqueo.test" })
 				),
-				409
+				409,
+				"EMAIL_ALREADY_IN_USE"
 			);
 
 			await reactivate(authorization, target.id);
@@ -1628,7 +1638,8 @@ describe("Admin users e2e", () => {
 					authorization,
 					validBody({ email: "back@arqueo.test" })
 				),
-				409
+				409,
+				"EMAIL_ALREADY_IN_USE"
 			);
 			expect((await storedUser(target.id))?.deletedAt).toBeNull();
 		});
@@ -1724,7 +1735,7 @@ describe("Admin users e2e", () => {
 
 			const response = await deleteUser(authorization, target.id);
 
-			expectError(response, 404);
+			expectError(response, 404, "USER_NOT_FOUND");
 		});
 
 		it("answers one 204 and one 404, never a 500, for parallel deletes of the same user", async () => {
@@ -1746,7 +1757,7 @@ describe("Admin users e2e", () => {
 
 			const response = await deleteUser(authorization, user.id);
 
-			expectError(response, 409);
+			expectError(response, 409, "LAST_ADMIN");
 			expect(await storedUser(user.id)).not.toBeNull();
 			expect((await getUsers(authorization)).status).toBe(200);
 		});
@@ -1757,7 +1768,7 @@ describe("Admin users e2e", () => {
 
 			const response = await deleteUser(authorization, user.id);
 
-			expectError(response, 409);
+			expectError(response, 409, "LAST_ADMIN");
 		});
 
 		it("deletes a deactivated admin while one active admin remains", async () => {
@@ -1781,7 +1792,7 @@ describe("Admin users e2e", () => {
 
 			expect(response.status).toBe(204);
 			expect(await storedUser(user.id)).toBeNull();
-			expectError(await getUsers(authorization), 401);
+			expectError(await getUsers(authorization), 401, "UNAUTHORIZED");
 		});
 
 		it("never leaves zero active admins when two admins delete each other in parallel", async () => {

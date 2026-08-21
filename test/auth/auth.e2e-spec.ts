@@ -16,18 +16,19 @@ import {
 } from "../helpers/factories.helper";
 import {
 	expectError,
+	expectUnknownFields,
 	expectValidationError,
 	keysOf
 } from "../helpers/http.helper";
 
-const LOGIN_PATH = "/api/v1/auth/login";
-const ME_PATH = "/api/v1/users/me";
-const PERIODS_PATH = "/api/v1/periods";
-const CODES_PATH = "/api/v1/sections/codes";
-const ADMIN_USERS_PATH = "/api/v1/admin/users";
+const LOGIN_PATH = "/v1/auth/login";
+const ME_PATH = "/v1/users/me";
+const PERIODS_PATH = "/v1/periods";
+const CODES_PATH = "/v1/sections/codes";
+const ADMIN_USERS_PATH = "/v1/admin/users";
 const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
 const ADA_EMAIL = "ada@arqueo.local";
-const INVALID_CREDENTIALS_MESSAGE = "Invalid email or password";
+const INVALID_CREDENTIALS_MESSAGE = "El email o la contraseña no son correctos";
 const MAX_BCRYPT_BYTES = 72;
 const PARALLEL_LOGINS = 6;
 const INVALID_EMAILS = [
@@ -99,7 +100,7 @@ async function createAda(
 
 useTestApp();
 
-describe("POST /api/v1/auth/login", () => {
+describe("POST /v1/auth/login", () => {
 	describe("successful login", () => {
 		it("answers 200 with only the access token", async () => {
 			await createAda();
@@ -271,7 +272,7 @@ describe("POST /api/v1/auth/login", () => {
 				password: "abcdef12"
 			});
 
-			expectError(response, 401);
+			expectError(response, 401, "INVALID_CREDENTIALS");
 		});
 	});
 
@@ -287,14 +288,9 @@ describe("POST /api/v1/auth/login", () => {
 			expect(response.status).toBe(401);
 			expect(response.body).toEqual({
 				statusCode: 401,
-				error: "Unauthorized",
+				code: "INVALID_CREDENTIALS",
 				message: INVALID_CREDENTIALS_MESSAGE
 			});
-			expect(keysOf(response.body)).toEqual([
-				"error",
-				"message",
-				"statusCode"
-			]);
 		});
 
 		it("answers 401 for an email that does not exist", async () => {
@@ -308,7 +304,7 @@ describe("POST /api/v1/auth/login", () => {
 			expect(response.status).toBe(401);
 			expect(response.body).toEqual({
 				statusCode: 401,
-				error: "Unauthorized",
+				code: "INVALID_CREDENTIALS",
 				message: INVALID_CREDENTIALS_MESSAGE
 			});
 		});
@@ -324,7 +320,7 @@ describe("POST /api/v1/auth/login", () => {
 			expect(response.status).toBe(401);
 			expect(response.body).toEqual({
 				statusCode: 401,
-				error: "Unauthorized",
+				code: "INVALID_CREDENTIALS",
 				message: INVALID_CREDENTIALS_MESSAGE
 			});
 		});
@@ -390,7 +386,7 @@ describe("POST /api/v1/auth/login", () => {
 					password
 				});
 
-				expectError(response, 401);
+				expectError(response, 401, "INVALID_CREDENTIALS");
 				expect(response.body).toMatchObject({
 					message: INVALID_CREDENTIALS_MESSAGE
 				});
@@ -410,7 +406,7 @@ describe("POST /api/v1/auth/login", () => {
 			});
 
 			expect(exact.status).toBe(200);
-			expectError(trimmed, 401);
+			expectError(trimmed, 401, "INVALID_CREDENTIALS");
 		});
 
 		it("treats SQL and HTML in the password as plain text", async () => {
@@ -425,7 +421,7 @@ describe("POST /api/v1/auth/login", () => {
 					email: ADA_EMAIL,
 					password
 				});
-				expectError(response, 401);
+				expectError(response, 401, "INVALID_CREDENTIALS");
 			}
 
 			expect(await usersRepository().count()).toBe(1);
@@ -450,7 +446,7 @@ describe("POST /api/v1/auth/login", () => {
 				password: DEFAULT_PASSWORD
 			});
 
-			expectError(response, 401);
+			expectError(response, 401, "INVALID_CREDENTIALS");
 		});
 
 		it("answers 401 for the right password sent with another user's email", async () => {
@@ -464,7 +460,7 @@ describe("POST /api/v1/auth/login", () => {
 				password: "ada-password-1"
 			});
 
-			expectError(response, 401);
+			expectError(response, 401, "INVALID_CREDENTIALS");
 		});
 	});
 
@@ -536,10 +532,7 @@ describe("POST /api/v1/auth/login", () => {
 				isAdmin: true
 			});
 
-			expectError(response, 422);
-			expect(response.body).toMatchObject({
-				message: ["property isAdmin should not exist"]
-			});
+			expectUnknownFields(response, ["isAdmin"]);
 		});
 
 		it("answers 422 for an empty body", async () => {
@@ -558,7 +551,7 @@ describe("POST /api/v1/auth/login", () => {
 					])
 				);
 
-			expectError(response, 422);
+			expectError(response, 422, "VALIDATION_FAILED");
 		});
 
 		it("answers a client error for a body that is JSON null", async () => {
@@ -571,22 +564,39 @@ describe("POST /api/v1/auth/login", () => {
 			expect([400, 422]).toContain(response.status);
 		});
 
-		it("answers 422 for a plain text body", async () => {
+		it("answers 415 for a plain text body", async () => {
 			const response = await api()
 				.post(LOGIN_PATH)
 				.set("Content-Type", "text/plain")
 				.send(`${ADA_EMAIL}:${DEFAULT_PASSWORD}`);
 
-			expectError(response, 422);
+			expectError(response, 415, "UNSUPPORTED_MEDIA_TYPE");
 		});
 
-		it("accepts a form encoded body like a JSON one", async () => {
+		it("answers 415 for a form encoded body even with valid credentials", async () => {
 			await createAda();
 
 			const response = await api()
 				.post(LOGIN_PATH)
 				.type("form")
 				.send({ email: ADA_EMAIL, password: DEFAULT_PASSWORD });
+
+			expectError(response, 415, "UNSUPPORTED_MEDIA_TYPE");
+			expect(response.body).not.toHaveProperty("accessToken");
+		});
+
+		it("accepts a JSON body with charset", async () => {
+			await createAda();
+
+			const response = await api()
+				.post(LOGIN_PATH)
+				.set("Content-Type", "application/json; charset=utf-8")
+				.send(
+					JSON.stringify({
+						email: ADA_EMAIL,
+						password: DEFAULT_PASSWORD
+					})
+				);
 
 			expect(response.status).toBe(200);
 		});
@@ -597,7 +607,7 @@ describe("POST /api/v1/auth/login", () => {
 				.set("Content-Type", "application/json")
 				.send('{"email": "ada@arqueo.local", "password": ');
 
-			expectError(response, 400);
+			expectError(response, 400, "BAD_REQUEST");
 		});
 
 		it("answers 400 for JSON with single quotes", async () => {
@@ -606,7 +616,7 @@ describe("POST /api/v1/auth/login", () => {
 				.set("Content-Type", "application/json")
 				.send("{'email': 'ada@arqueo.local'}");
 
-			expectError(response, 400);
+			expectError(response, 400, "BAD_REQUEST");
 		});
 
 		it("keeps working after a request with broken JSON", async () => {
@@ -658,7 +668,7 @@ describe("POST /api/v1/auth/login", () => {
 
 			expect(exact.status).toBe(200);
 			expect(withExtraTail.status).toBe(200);
-			expectError(differentBeforeLimit, 401);
+			expectError(differentBeforeLimit, 401, "INVALID_CREDENTIALS");
 		});
 
 		it("counts bytes, not characters, when the password has multibyte characters", async () => {
@@ -676,7 +686,7 @@ describe("POST /api/v1/auth/login", () => {
 
 			expect(Buffer.byteLength(stored)).toBe(MAX_BCRYPT_BYTES);
 			expect(withExtraTail.status).toBe(200);
-			expectError(differentInsideLimit, 401);
+			expectError(differentInsideLimit, 401, "INVALID_CREDENTIALS");
 		});
 
 		it("answers 401, not 500, for a very long wrong password", async () => {
@@ -687,12 +697,12 @@ describe("POST /api/v1/auth/login", () => {
 				password: "x".repeat(50_000)
 			});
 
-			expectError(response, 401);
+			expectError(response, 401, "INVALID_CREDENTIALS");
 		});
 	});
 });
 
-describe("session guard on GET /api/v1/users/me", () => {
+describe("session guard on GET /v1/users/me", () => {
 	it("answers 200 with a valid token", async () => {
 		const { user, authorization } = await createUserWithSession();
 
@@ -709,10 +719,11 @@ describe("session guard on GET /api/v1/users/me", () => {
 	it("answers 401 without the Authorization header", async () => {
 		const response = await meRequest();
 
-		expectError(response, 401);
+		expect(response.status).toBe(401);
 		expect(response.body).toEqual({
 			statusCode: 401,
-			message: "Unauthorized"
+			code: "UNAUTHORIZED",
+			message: "Tu sesión expiró o no es válida. Vuelve a ingresar"
 		});
 	});
 
@@ -724,7 +735,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 
 			const response = await meRequest(build(token));
 
-			expectError(response, 401);
+			expectError(response, 401, "UNAUTHORIZED");
 		}
 	);
 
@@ -745,7 +756,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 			.get(ME_PATH)
 			.set("Authorization", `Bearer ${encodeURIComponent(token)}`);
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("answers 401 for a token signed with another secret", async () => {
@@ -756,7 +767,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 
 		const response = await meRequest(bearer(token));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("answers 401 for an expired token", async () => {
@@ -765,7 +776,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 
 		const response = await meRequest(bearer(token));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("answers 401 once a short lived token expires", async () => {
@@ -777,7 +788,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 		const afterExpiring = await meRequest(bearer(token));
 
 		expect(beforeExpiring.status).toBe(200);
-		expectError(afterExpiring, 401);
+		expectError(afterExpiring, 401, "UNAUTHORIZED");
 	});
 
 	it("answers 401 when one character of the payload changes", async () => {
@@ -793,7 +804,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 
 		const response = await meRequest(bearer(tampered));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("answers 401 when one character of the signature changes", async () => {
@@ -809,7 +820,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 
 		const response = await meRequest(bearer(tampered));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("answers 401 when the payload names another user but keeps the old signature", async () => {
@@ -826,7 +837,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 
 		const response = await meRequest(bearer(forged));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("answers 401 for an unsigned token with the none algorithm", async () => {
@@ -839,7 +850,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 
 		const response = await meRequest(bearer(unsigned));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("answers 401 for a token without a subject", async () => {
@@ -847,7 +858,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 
 		const response = await meRequest(bearer(token));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it.each([
@@ -862,7 +873,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 
 		const response = await meRequest(bearer(token));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("answers 401 for a user that never existed", async () => {
@@ -870,7 +881,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 
 		const response = await meRequest(bearer(token));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("answers 401 for a user deleted from the database", async () => {
@@ -881,7 +892,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 		const after = await meRequest(authorization);
 
 		expect(before.status).toBe(200);
-		expectError(after, 401);
+		expectError(after, 401, "UNAUTHORIZED");
 	});
 
 	it("answers 401 for a user deactivated after the token was issued", async () => {
@@ -892,7 +903,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 		const after = await meRequest(authorization);
 
 		expect(before.status).toBe(200);
-		expectError(after, 401);
+		expectError(after, 401, "UNAUTHORIZED");
 	});
 
 	it("accepts the token again when the user is reactivated", async () => {
@@ -903,7 +914,7 @@ describe("session guard on GET /api/v1/users/me", () => {
 		await usersRepository().restore(user.id);
 		const allowed = await meRequest(authorization);
 
-		expectError(blocked, 401);
+		expectError(blocked, 401, "UNAUTHORIZED");
 		expect(allowed.status).toBe(200);
 	});
 
@@ -1031,7 +1042,8 @@ describe("permissions guard", () => {
 			expect(response.status).toBe(403);
 			expect(response.body).toEqual({
 				statusCode: 403,
-				message: "Forbidden"
+				code: "FORBIDDEN",
+				message: "No tienes permiso para realizar esta acción"
 			});
 		});
 
@@ -1043,7 +1055,7 @@ describe("permissions guard", () => {
 				authorization
 			);
 
-			expectError(response, 403);
+			expectError(response, 403, "FORBIDDEN");
 		});
 
 		it("answers 401 without a session", async () => {
@@ -1051,7 +1063,7 @@ describe("permissions guard", () => {
 
 			const response = await build(target.id);
 
-			expectError(response, 401);
+			expectError(response, 401, "UNAUTHORIZED");
 		});
 
 		it("answers 401 with an expired admin token", async () => {
@@ -1064,7 +1076,7 @@ describe("permissions guard", () => {
 				bearer(token)
 			);
 
-			expectError(response, 401);
+			expectError(response, 401, "UNAUTHORIZED");
 		});
 
 		it("lets an admin through", async () => {
@@ -1094,7 +1106,7 @@ describe("permissions guard", () => {
 				isAdmin: true
 			});
 
-		expectError(response, 403);
+		expectError(response, 403, "FORBIDDEN");
 		expect(await usersRepository().count()).toBe(1);
 	});
 
@@ -1107,7 +1119,7 @@ describe("permissions guard", () => {
 			.send({ isAdmin: true });
 
 		const stored = await usersRepository().findOneByOrFail({ id: user.id });
-		expectError(response, 403);
+		expectError(response, 403, "FORBIDDEN");
 		expect(stored.isAdmin).toBe(false);
 	});
 
@@ -1120,7 +1132,7 @@ describe("permissions guard", () => {
 			.send({ isAdmin: true });
 
 		const stored = await usersRepository().findOneByOrFail({ id: user.id });
-		expectError(response, 422);
+		expectError(response, 422, "VALIDATION_FAILED");
 		expect(stored.isAdmin).toBe(false);
 	});
 
@@ -1184,7 +1196,7 @@ describe("permissions guard", () => {
 		const stillMe = await meRequest(authorization);
 
 		expect(before.status).toBe(200);
-		expectError(after, 403);
+		expectError(after, 403, "FORBIDDEN");
 		expect(stillMe.status).toBe(200);
 	});
 
@@ -1199,7 +1211,7 @@ describe("permissions guard", () => {
 			.get(ADMIN_USERS_PATH)
 			.set("Authorization", authorization);
 
-		expectError(before, 403);
+		expectError(before, 403, "FORBIDDEN");
 		expect(after.status).toBe(200);
 	});
 
@@ -1214,6 +1226,6 @@ describe("permissions guard", () => {
 			.get(ADMIN_USERS_PATH)
 			.set("Authorization", authorization);
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 });

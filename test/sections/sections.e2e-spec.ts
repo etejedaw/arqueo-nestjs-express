@@ -14,13 +14,14 @@ import { createPeriod, createSection } from "../helpers/factories.helper";
 import { createTransaction, sectionsOf } from "../helpers/factories.helper";
 import {
 	expectError,
+	expectUnknownFields,
 	expectValidationError,
 	keysOf
 } from "../helpers/http.helper";
 
 const YEAR = 2026;
 const MONTH = 9;
-const CODES_PATH = "/api/v1/sections/codes";
+const CODES_PATH = "/v1/sections/codes";
 const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
 const SECTION_CODE_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_NAME_LENGTH = 80;
@@ -109,7 +110,7 @@ interface CodeBody {
 useTestApp();
 
 function sectionsPath(year: number | string, month: number | string): string {
-	return `/api/v1/periods/${year}/${month}/sections`;
+	return `/v1/periods/${year}/${month}/sections`;
 }
 
 function sectionPath(
@@ -132,13 +133,6 @@ async function setupMonth(
 	const period = await createPeriod(user.id, year, month);
 
 	return { user, authorization, periodId: period.id };
-}
-
-function expectForbiddenField(response: Response, field: string): void {
-	expectError(response, 422);
-	const { message } = response.body as { message: string | string[] };
-	const messages = Array.isArray(message) ? message : [message];
-	expect(messages).toContain(`property ${field} should not exist`);
 }
 
 function validBody(overrides: Record<string, unknown> = {}) {
@@ -271,7 +265,7 @@ describe("session on every sections endpoint", () => {
 	it.each(ENDPOINTS)("rejects %s without a token", async (_label, send) => {
 		await setupMonth();
 
-		expectError(await send(), 401);
+		expectError(await send(), 401, "UNAUTHORIZED");
 	});
 
 	it.each(ENDPOINTS)(
@@ -279,7 +273,11 @@ describe("session on every sections endpoint", () => {
 		async (_label, send) => {
 			await setupMonth();
 
-			expectError(await send("Bearer esto.no.es-un-jwt"), 401);
+			expectError(
+				await send("Bearer esto.no.es-un-jwt"),
+				401,
+				"UNAUTHORIZED"
+			);
 		}
 	);
 
@@ -289,7 +287,7 @@ describe("session on every sections endpoint", () => {
 			const { user, authorization } = await setupMonth();
 			await deleteUser(user.id);
 
-			expectError(await send(authorization), 401);
+			expectError(await send(authorization), 401, "UNAUTHORIZED");
 		}
 	);
 
@@ -300,7 +298,8 @@ describe("session on every sections endpoint", () => {
 
 			expectError(
 				await send(bearer(await signAccessToken(UNKNOWN_ID))),
-				401
+				401,
+				"UNAUTHORIZED"
 			);
 		}
 	);
@@ -318,11 +317,11 @@ describe("session on every sections endpoint", () => {
 			.get(sectionsPath(YEAR, MONTH))
 			.set("Authorization", header);
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 });
 
-describe("GET /api/v1/periods/:year/:month/sections", () => {
+describe("GET /v1/periods/:year/:month/sections", () => {
 	it("returns an empty list for a month without sections", async () => {
 		const { authorization } = await setupMonth();
 
@@ -413,7 +412,11 @@ describe("GET /api/v1/periods/:year/:month/sections", () => {
 	it("answers 404 when the month does not exist", async () => {
 		const { authorization } = await setupMonth();
 
-		expectError(await getSections(authorization, YEAR, MONTH + 1), 404);
+		expectError(
+			await getSections(authorization, YEAR, MONTH + 1),
+			404,
+			"PERIOD_NOT_FOUND"
+		);
 	});
 
 	it("answers 404 for the month of another user, without revealing it", async () => {
@@ -424,7 +427,7 @@ describe("GET /api/v1/periods/:year/:month/sections", () => {
 
 		const response = await getSections(authorization);
 
-		expectError(response, 404);
+		expectError(response, 404, "PERIOD_NOT_FOUND");
 	});
 
 	it.each(INVALID_MONTHS)("answers 400 for the month %p", async month => {
@@ -450,7 +453,7 @@ describe("GET /api/v1/periods/:year/:month/sections", () => {
 	});
 });
 
-describe("POST /api/v1/periods/:year/:month/sections", () => {
+describe("POST /v1/periods/:year/:month/sections", () => {
 	describe("creating", () => {
 		it("creates a section with the defaults and persists it", async () => {
 			const { authorization, periodId } = await setupMonth();
@@ -735,7 +738,7 @@ describe("POST /api/v1/periods/:year/:month/sections", () => {
 				validBody({ name: "Otro", code: "mi-codigo" })
 			);
 
-			expectError(response, 409);
+			expectError(response, 409, "SECTION_CODE_ALREADY_IN_USE");
 			expect(await sectionsOf(periodId)).toHaveLength(1);
 		});
 
@@ -890,7 +893,7 @@ describe("POST /api/v1/periods/:year/:month/sections", () => {
 				validBody({ shareValue: 150 })
 			);
 
-			expectError(response, 422);
+			expectError(response, 422, "INVALID_SHARE");
 		});
 
 		it.each([0, 150_000, 1_000_000_000, 2_000_000_000])(
@@ -1089,7 +1092,7 @@ describe("POST /api/v1/periods/:year/:month/sections", () => {
 				.post(sectionsPath(YEAR, MONTH))
 				.set("Authorization", authorization);
 
-			expectError(response, 422);
+			expectError(response, 422, "VALIDATION_FAILED");
 		});
 
 		it("answers 422 for a JSON array instead of an object", async () => {
@@ -1097,10 +1100,10 @@ describe("POST /api/v1/periods/:year/:month/sections", () => {
 
 			const response = await postSection(authorization, [validBody()]);
 
-			expectError(response, 422);
+			expectError(response, 422, "VALIDATION_FAILED");
 		});
 
-		it("answers 422 for a plain text body", async () => {
+		it("answers 415 for a plain text body", async () => {
 			const { authorization } = await setupMonth();
 
 			const response = await api()
@@ -1109,7 +1112,7 @@ describe("POST /api/v1/periods/:year/:month/sections", () => {
 				.set("Content-Type", "text/plain")
 				.send("name=Hogar&type=expense");
 
-			expectError(response, 422);
+			expectError(response, 415, "UNSUPPORTED_MEDIA_TYPE");
 		});
 
 		it("answers 400 for a body that is not valid JSON", async () => {
@@ -1121,7 +1124,7 @@ describe("POST /api/v1/periods/:year/:month/sections", () => {
 				.set("Content-Type", "application/json")
 				.send("{name: 'Hogar', type:");
 
-			expectError(response, 400);
+			expectError(response, 400, "BAD_REQUEST");
 			expect(await sectionsOf(periodId)).toHaveLength(0);
 		});
 
@@ -1135,7 +1138,7 @@ describe("POST /api/v1/periods/:year/:month/sections", () => {
 					validBody({ [field]: UNKNOWN_ID })
 				);
 
-				expectForbiddenField(response, field);
+				expectUnknownFields(response, [field]);
 				expect(await sectionsOf(periodId)).toHaveLength(0);
 			}
 		);
@@ -1152,7 +1155,7 @@ describe("POST /api/v1/periods/:year/:month/sections", () => {
 				MONTH + 1
 			);
 
-			expectError(response, 404);
+			expectError(response, 404, "PERIOD_NOT_FOUND");
 			expect(await sectionsOf(periodId)).toHaveLength(0);
 		});
 
@@ -1162,7 +1165,7 @@ describe("POST /api/v1/periods/:year/:month/sections", () => {
 
 			const response = await postSection(authorization, validBody());
 
-			expectError(response, 404);
+			expectError(response, 404, "PERIOD_NOT_FOUND");
 			expect(await sectionsOf(periodId)).toHaveLength(0);
 		});
 
@@ -1254,7 +1257,7 @@ describe("POST /api/v1/periods/:year/:month/sections", () => {
 	});
 });
 
-describe("PATCH /api/v1/periods/:year/:month/sections/:id", () => {
+describe("PATCH /v1/periods/:year/:month/sections/:id", () => {
 	async function setupSection() {
 		const context = await setupMonth();
 		const section = await createSection(context.periodId, {
@@ -1489,7 +1492,7 @@ describe("PATCH /api/v1/periods/:year/:month/sections/:id", () => {
 					[field]: value
 				});
 
-				expectForbiddenField(response, field);
+				expectUnknownFields(response, [field]);
 				expect((await sectionsOf(periodId))[0]).toMatchObject({
 					name: "Egresos Hogar",
 					code: "egresos-hogar",
@@ -1565,7 +1568,7 @@ describe("PATCH /api/v1/periods/:year/:month/sections/:id", () => {
 				shareValue: 150
 			});
 
-			expectError(response, 422);
+			expectError(response, 422, "INVALID_SHARE");
 			expect((await sectionsOf(periodId))[0]).toMatchObject({
 				shareType: "fixed"
 			});
@@ -1582,7 +1585,7 @@ describe("PATCH /api/v1/periods/:year/:month/sections/:id", () => {
 				shareType: "percent"
 			});
 
-			expectError(response, 422);
+			expectError(response, 422, "INVALID_SHARE");
 			expect((await sectionsOf(periodId))[0].shareType).toBe("fixed");
 		});
 
@@ -1593,7 +1596,7 @@ describe("PATCH /api/v1/periods/:year/:month/sections/:id", () => {
 				shareValue: 101
 			});
 
-			expectError(response, 422);
+			expectError(response, 422, "INVALID_SHARE");
 		});
 
 		it("answers 400 for a body that is not valid JSON", async () => {
@@ -1605,7 +1608,7 @@ describe("PATCH /api/v1/periods/:year/:month/sections/:id", () => {
 				.set("Content-Type", "application/json")
 				.send("{nope");
 
-			expectError(response, 400);
+			expectError(response, 400, "BAD_REQUEST");
 		});
 	});
 
@@ -1623,7 +1626,7 @@ describe("PATCH /api/v1/periods/:year/:month/sections/:id", () => {
 				{ name: "Cambio" }
 			);
 
-			expectError(response, 404);
+			expectError(response, 404, "SECTION_NOT_FOUND");
 			expect((await sectionById(otherSection.id))?.name).toBe("Otro mes");
 		});
 
@@ -1641,7 +1644,7 @@ describe("PATCH /api/v1/periods/:year/:month/sections/:id", () => {
 				{ name: "Robada" }
 			);
 
-			expectError(response, 404);
+			expectError(response, 404, "SECTION_NOT_FOUND");
 			expect((await sectionById(otherSection.id))?.name).toBe("Ajena");
 		});
 
@@ -1653,7 +1656,7 @@ describe("PATCH /api/v1/periods/:year/:month/sections/:id", () => {
 				name: "Robada"
 			});
 
-			expectError(response, 404);
+			expectError(response, 404, "PERIOD_NOT_FOUND");
 			expect((await sectionById(section.id))?.name).toBe("Egresos Hogar");
 		});
 
@@ -1664,7 +1667,7 @@ describe("PATCH /api/v1/periods/:year/:month/sections/:id", () => {
 				name: "Nada"
 			});
 
-			expectError(response, 404);
+			expectError(response, 404, "SECTION_NOT_FOUND");
 		});
 
 		it("answers 404 when the month does not exist", async () => {
@@ -1678,7 +1681,7 @@ describe("PATCH /api/v1/periods/:year/:month/sections/:id", () => {
 				MONTH + 1
 			);
 
-			expectError(response, 404);
+			expectError(response, 404, "PERIOD_NOT_FOUND");
 		});
 
 		it.each(NOT_UUIDS)("answers 400 for the id %p", async id => {
@@ -1688,7 +1691,7 @@ describe("PATCH /api/v1/periods/:year/:month/sections/:id", () => {
 				name: "Nada"
 			});
 
-			expectError(response, 400);
+			expectError(response, 400, "BAD_REQUEST");
 		});
 
 		it.each(INVALID_MONTHS)("answers 400 for the month %p", async month => {
@@ -1713,12 +1716,12 @@ describe("PATCH /api/v1/periods/:year/:month/sections/:id", () => {
 				name: "Zombi"
 			});
 
-			expectError(response, 404);
+			expectError(response, 404, "SECTION_NOT_FOUND");
 		});
 	});
 });
 
-describe("DELETE /api/v1/periods/:year/:month/sections/:id", () => {
+describe("DELETE /v1/periods/:year/:month/sections/:id", () => {
 	it("answers 409 for a section with rows and keeps the section and its rows", async () => {
 		const { authorization, periodId } = await setupMonth();
 		const section = await createSection(periodId, { code: "con-filas" });
@@ -1730,7 +1733,7 @@ describe("DELETE /api/v1/periods/:year/:month/sections/:id", () => {
 
 		const response = await deleteSection(authorization, section.id);
 
-		expectError(response, 409);
+		expectError(response, 409, "SECTION_NOT_EMPTY");
 		expect(await sectionById(section.id)).not.toBeNull();
 		const rows = await transactionsOf(section.id);
 		expect(rows.map(({ id }) => id).sort()).toEqual(
@@ -1761,7 +1764,7 @@ describe("DELETE /api/v1/periods/:year/:month/sections/:id", () => {
 		const second = await deleteSection(authorization, section.id);
 
 		expect(first.status).toBe(204);
-		expectError(second, 404);
+		expectError(second, 404, "SECTION_NOT_FOUND");
 	});
 
 	it("answers 204 and 404 for two parallel deletes, never 500", async () => {
@@ -1783,7 +1786,11 @@ describe("DELETE /api/v1/periods/:year/:month/sections/:id", () => {
 		const { authorization, periodId } = await setupMonth();
 		const section = await createSection(periodId);
 		const row = await createTransaction(section.id);
-		expectError(await deleteSection(authorization, section.id), 409);
+		expectError(
+			await deleteSection(authorization, section.id),
+			409,
+			"SECTION_NOT_EMPTY"
+		);
 		await testApp()
 			.get(DataSource)
 			.getRepository(Transaction)
@@ -1802,7 +1809,7 @@ describe("DELETE /api/v1/periods/:year/:month/sections/:id", () => {
 
 		const response = await deleteSection(authorization, otherSection.id);
 
-		expectError(response, 404);
+		expectError(response, 404, "SECTION_NOT_FOUND");
 		expect(await sectionById(otherSection.id)).not.toBeNull();
 	});
 
@@ -1813,7 +1820,7 @@ describe("DELETE /api/v1/periods/:year/:month/sections/:id", () => {
 
 		const response = await deleteSection(authorization, section.id);
 
-		expectError(response, 404);
+		expectError(response, 404, "PERIOD_NOT_FOUND");
 		expect(await sectionById(section.id)).not.toBeNull();
 	});
 
@@ -1824,14 +1831,18 @@ describe("DELETE /api/v1/periods/:year/:month/sections/:id", () => {
 
 		const response = await deleteSection(authorization, section.id);
 
-		expectError(response, 404);
+		expectError(response, 404, "SECTION_NOT_FOUND");
 		expect(await sectionById(section.id)).not.toBeNull();
 	});
 
 	it("answers 404 for an unknown UUID", async () => {
 		const { authorization } = await setupMonth();
 
-		expectError(await deleteSection(authorization, UNKNOWN_ID), 404);
+		expectError(
+			await deleteSection(authorization, UNKNOWN_ID),
+			404,
+			"SECTION_NOT_FOUND"
+		);
 	});
 
 	it("answers 404 when the month does not exist", async () => {
@@ -1845,14 +1856,14 @@ describe("DELETE /api/v1/periods/:year/:month/sections/:id", () => {
 			MONTH + 1
 		);
 
-		expectError(response, 404);
+		expectError(response, 404, "PERIOD_NOT_FOUND");
 		expect(await sectionById(section.id)).not.toBeNull();
 	});
 
 	it.each(NOT_UUIDS)("answers 400 for the id %p", async id => {
 		const { authorization } = await setupMonth();
 
-		expectError(await deleteSection(authorization, id), 400);
+		expectError(await deleteSection(authorization, id), 400, "BAD_REQUEST");
 	});
 
 	it.each(INVALID_MONTHS)("answers 400 for the month %p", async month => {
@@ -1871,7 +1882,7 @@ describe("DELETE /api/v1/periods/:year/:month/sections/:id", () => {
 	});
 });
 
-describe("GET /api/v1/sections/codes", () => {
+describe("GET /v1/sections/codes", () => {
 	it("returns an empty list when the user has no sections", async () => {
 		const { authorization } = await createUserWithSession();
 

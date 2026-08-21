@@ -15,13 +15,14 @@ import {
 } from "../helpers/factories.helper";
 import {
 	expectError,
+	expectUnknownFields,
 	expectValidationError,
 	keysOf
 } from "../helpers/http.helper";
 
-const ME_PATH = "/api/v1/users/me";
-const PASSWORD_PATH = "/api/v1/users/me/password";
-const LOGIN_PATH = "/api/v1/auth/login";
+const ME_PATH = "/v1/users/me";
+const PASSWORD_PATH = "/v1/users/me/password";
+const LOGIN_PATH = "/v1/auth/login";
 const USER_RESPONSE_KEYS = ["email", "id", "name"];
 const MAX_NAME_LENGTH = 80;
 const NEW_PASSWORD = "Arriendo475000";
@@ -57,14 +58,6 @@ const ODD_NAMES: [string, string][] = [
 	["HTML", "<script>alert('x')</script>"]
 ];
 
-function expectForbiddenFields(response: Response, fields: string[]): void {
-	expectError(response, 422);
-	const { message } = response.body as { message: string | string[] };
-	const messages = Array.isArray(message) ? message : [message];
-	for (const field of fields)
-		expect(messages).toContain(`property ${field} should not exist`);
-}
-
 async function login(email: string, password: string) {
 	return await api().post(LOGIN_PATH).send({ email, password });
 }
@@ -92,7 +85,7 @@ async function storedUser(id: string) {
 
 useTestApp();
 
-describe("GET /api/v1/users/me", () => {
+describe("GET /v1/users/me", () => {
 	it("returns the profile with exactly the exposed fields", async () => {
 		const { user, authorization } = await createUserWithSession({
 			name: "Ada Lovelace",
@@ -162,7 +155,7 @@ describe("GET /api/v1/users/me", () => {
 	it("rejects a request without a session", async () => {
 		const response = await api().get(ME_PATH);
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects a garbage token", async () => {
@@ -170,7 +163,7 @@ describe("GET /api/v1/users/me", () => {
 			.get(ME_PATH)
 			.set("Authorization", "Bearer not-a-token");
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects an authorization header that is not a bearer token", async () => {
@@ -180,7 +173,7 @@ describe("GET /api/v1/users/me", () => {
 			.get(ME_PATH)
 			.set("Authorization", authorization.replace("Bearer ", "Basic "));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects an expired token", async () => {
@@ -191,7 +184,7 @@ describe("GET /api/v1/users/me", () => {
 			.get(ME_PATH)
 			.set("Authorization", bearer(token));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects a token signed with another secret", async () => {
@@ -202,7 +195,7 @@ describe("GET /api/v1/users/me", () => {
 			.get(ME_PATH)
 			.set("Authorization", bearer(token));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects a token of a user that does not exist", async () => {
@@ -214,7 +207,7 @@ describe("GET /api/v1/users/me", () => {
 			.get(ME_PATH)
 			.set("Authorization", bearer(token));
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects the token of a deactivated user", async () => {
@@ -224,7 +217,7 @@ describe("GET /api/v1/users/me", () => {
 			.get(ME_PATH)
 			.set("Authorization", authorization);
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects the token of a deleted user", async () => {
@@ -234,11 +227,11 @@ describe("GET /api/v1/users/me", () => {
 			.get(ME_PATH)
 			.set("Authorization", authorization);
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 });
 
-describe("PATCH /api/v1/users/me", () => {
+describe("PATCH /v1/users/me", () => {
 	it("changes the name and saves it", async () => {
 		const { user, authorization } = await createUserWithSession({
 			name: "Ada Lovelace",
@@ -321,7 +314,7 @@ describe("PATCH /api/v1/users/me", () => {
 				.set("Authorization", authorization)
 				.send({ [field]: value });
 
-			expectForbiddenFields(response, [field]);
+			expectUnknownFields(response, [field]);
 			expect(await storedUser(user.id)).toEqual(before);
 		}
 	);
@@ -334,7 +327,7 @@ describe("PATCH /api/v1/users/me", () => {
 			.set("Authorization", authorization)
 			.send({ isAdmin: true });
 
-		expectForbiddenFields(response, ["isAdmin"]);
+		expectUnknownFields(response, ["isAdmin"]);
 		expect((await storedUser(user.id)).isAdmin).toBe(false);
 	});
 
@@ -348,7 +341,7 @@ describe("PATCH /api/v1/users/me", () => {
 			.set("Authorization", authorization)
 			.send({ name: "Sneaky", isAdmin: true });
 
-		expectForbiddenFields(response, ["isAdmin"]);
+		expectUnknownFields(response, ["isAdmin"]);
 		expect(await storedUser(user.id)).toMatchObject({
 			name: "Original",
 			isAdmin: false
@@ -363,7 +356,7 @@ describe("PATCH /api/v1/users/me", () => {
 			.set("Authorization", authorization)
 			.send({ deletedAt: new Date().toISOString() });
 
-		expectForbiddenFields(response, ["deletedAt"]);
+		expectUnknownFields(response, ["deletedAt"]);
 		expect((await storedUser(user.id)).deletedAt).toBeNull();
 	});
 
@@ -538,7 +531,7 @@ describe("PATCH /api/v1/users/me", () => {
 			.set("Content-Type", "application/json")
 			.send("{ name: 'Ada'");
 
-		expectError(response, 400);
+		expectError(response, 400, "BAD_REQUEST");
 	});
 
 	it("rejects an array as the body", async () => {
@@ -595,7 +588,7 @@ describe("PATCH /api/v1/users/me", () => {
 	it("rejects a request without a session", async () => {
 		const response = await api().patch(ME_PATH).send({ name: "Ada" });
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects a garbage token", async () => {
@@ -604,7 +597,7 @@ describe("PATCH /api/v1/users/me", () => {
 			.set("Authorization", "Bearer not-a-token")
 			.send({ name: "Ada" });
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects the token of a deactivated user and changes nothing", async () => {
@@ -618,7 +611,7 @@ describe("PATCH /api/v1/users/me", () => {
 			.set("Authorization", authorization)
 			.send({ name: "Ada" });
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 		expect((await storedUser(user.id)).name).toBe("Original");
 	});
 
@@ -630,11 +623,11 @@ describe("PATCH /api/v1/users/me", () => {
 			.set("Authorization", authorization)
 			.send({ name: "Ada" });
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 });
 
-describe("PATCH /api/v1/users/me/password", () => {
+describe("PATCH /v1/users/me/password", () => {
 	it("changes the password and answers without a body", async () => {
 		const user = await createUserWithPassword();
 		const authorization = bearer(await signAccessToken(user.id));
@@ -677,7 +670,7 @@ describe("PATCH /api/v1/users/me/password", () => {
 
 		const response = await login(user.email, DEFAULT_PASSWORD);
 
-		expectError(response, 401);
+		expectError(response, 401, "INVALID_CREDENTIALS");
 	});
 
 	it("stores the password hashed and never in plain text", async () => {
@@ -902,7 +895,7 @@ describe("PATCH /api/v1/users/me/password", () => {
 				.set("Authorization", authorization)
 				.send({ password: NEW_PASSWORD, [field]: value });
 
-			expectForbiddenFields(response, [field]);
+			expectUnknownFields(response, [field]);
 			expect(await storedUser(user.id)).toEqual(user);
 		}
 	);
@@ -916,7 +909,7 @@ describe("PATCH /api/v1/users/me/password", () => {
 			.set("Content-Type", "application/json")
 			.send("{ password: 'x'");
 
-		expectError(response, 400);
+		expectError(response, 400, "BAD_REQUEST");
 	});
 
 	it("rejects a plain text body", async () => {
@@ -929,7 +922,7 @@ describe("PATCH /api/v1/users/me/password", () => {
 			.set("Content-Type", "text/plain")
 			.send(NEW_PASSWORD);
 
-		expectValidationError(response, ["password"]);
+		expectError(response, 415, "UNSUPPORTED_MEDIA_TYPE");
 		expect((await storedUser(user.id)).password).toBe(user.password);
 	});
 
@@ -985,7 +978,11 @@ describe("PATCH /api/v1/users/me/password", () => {
 				.send({ password });
 
 		expect((await login(user.email, NEW_PASSWORD)).status).toBe(200);
-		expectError(await login(user.email, "first-new-password"), 401);
+		expectError(
+			await login(user.email, "first-new-password"),
+			401,
+			"INVALID_CREDENTIALS"
+		);
 	});
 
 	it("rejects a request without a session", async () => {
@@ -993,7 +990,7 @@ describe("PATCH /api/v1/users/me/password", () => {
 			.patch(PASSWORD_PATH)
 			.send({ password: NEW_PASSWORD });
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
 	it("rejects a garbage token and keeps the password", async () => {
@@ -1004,7 +1001,7 @@ describe("PATCH /api/v1/users/me/password", () => {
 			.set("Authorization", "Bearer not-a-token")
 			.send({ password: NEW_PASSWORD });
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 		expect((await storedUser(user.id)).password).toBe(user.password);
 	});
 
@@ -1017,7 +1014,7 @@ describe("PATCH /api/v1/users/me/password", () => {
 			.set("Authorization", bearer(token))
 			.send({ password: NEW_PASSWORD });
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 		expect((await storedUser(user.id)).password).toBe(user.password);
 	});
 
@@ -1031,7 +1028,7 @@ describe("PATCH /api/v1/users/me/password", () => {
 			.set("Authorization", authorization)
 			.send({ password: NEW_PASSWORD });
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 		expect((await storedUser(user.id)).password).toBe(user.password);
 	});
 
@@ -1043,6 +1040,6 @@ describe("PATCH /api/v1/users/me/password", () => {
 			.set("Authorization", authorization)
 			.send({ password: NEW_PASSWORD });
 
-		expectError(response, 401);
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 });

@@ -22,7 +22,7 @@ import {
 	keysOf
 } from "../helpers/http.helper";
 
-const PERIODS_PATH = "/api/v1/periods";
+const PERIODS_PATH = "/v1/periods";
 const PERIOD_KEYS = ["id", "month", "year"];
 const MIN_YEAR = 2000;
 const MAX_YEAR = 2100;
@@ -113,14 +113,14 @@ function create(authorization: string, body: unknown) {
 
 useTestApp();
 
-describe("POST /api/v1/periods", () => {
+describe("POST /v1/periods", () => {
 	describe("session", () => {
 		it("rejects a request without a session", async () => {
 			const response = await api()
 				.post(PERIODS_PATH)
 				.send({ year: 2026, month: 9 });
 
-			expectError(response, 401);
+			expectError(response, 401, "UNAUTHORIZED");
 			expect(await countOf(Period)).toBe(0);
 		});
 
@@ -130,7 +130,7 @@ describe("POST /api/v1/periods", () => {
 				.set("Authorization", "Bearer garbage")
 				.send({ year: 2026, month: 9 });
 
-			expectError(response, 401);
+			expectError(response, 401, "UNAUTHORIZED");
 			expect(await countOf(Period)).toBe(0);
 		});
 
@@ -144,7 +144,7 @@ describe("POST /api/v1/periods", () => {
 				month: 9
 			});
 
-			expectError(response, 401);
+			expectError(response, 401, "UNAUTHORIZED");
 			expect(await countOf(Period)).toBe(0);
 		});
 	});
@@ -506,7 +506,7 @@ describe("POST /api/v1/periods", () => {
 			});
 
 			expect(first.status).toBe(201);
-			expectError(second, 409);
+			expectError(second, 409, "PERIOD_ALREADY_EXISTS");
 			expect(await periodsOf(user.id)).toHaveLength(2);
 			expect(await sectionsOf((first.body as Period).id)).toHaveLength(2);
 			expect(await countOf(Section)).toBe(4);
@@ -521,7 +521,7 @@ describe("POST /api/v1/periods", () => {
 				month: 9
 			});
 
-			expectError(response, 409);
+			expectError(response, 409, "PERIOD_ALREADY_EXISTS");
 			expect(await periodsOf(user.id)).toHaveLength(1);
 		});
 
@@ -672,7 +672,7 @@ describe("POST /api/v1/periods", () => {
 
 			const response = await create(authorization, body);
 
-			expectError(response, 422);
+			expectError(response, 422, "VALIDATION_FAILED");
 			expect(await periodsOf(user.id)).toEqual([]);
 		});
 
@@ -715,11 +715,11 @@ describe("POST /api/v1/periods", () => {
 				.set("Content-Type", "application/json")
 				.send("{year: 2026, month: 9");
 
-			expectError(response, 400);
+			expectError(response, 400, "BAD_REQUEST");
 			expect(await periodsOf(user.id)).toEqual([]);
 		});
 
-		it("answers 422 for a plain text body", async () => {
+		it("answers 415 for a plain text body", async () => {
 			const { user, authorization } = await createUserWithSession();
 
 			const response = await api()
@@ -728,11 +728,11 @@ describe("POST /api/v1/periods", () => {
 				.set("Content-Type", "text/plain")
 				.send("year=2026&month=9");
 
-			expectError(response, 422);
+			expectError(response, 415, "UNSUPPORTED_MEDIA_TYPE");
 			expect(await periodsOf(user.id)).toEqual([]);
 		});
 
-		it("answers 422 for a form-encoded body, which carries text instead of numbers", async () => {
+		it("answers 415 for a form-encoded body", async () => {
 			const { user, authorization } = await createUserWithSession();
 
 			const response = await api()
@@ -741,7 +741,7 @@ describe("POST /api/v1/periods", () => {
 				.type("form")
 				.send({ year: "2026", month: "9" });
 
-			expectError(response, 422);
+			expectError(response, 415, "UNSUPPORTED_MEDIA_TYPE");
 			expect(await periodsOf(user.id)).toEqual([]);
 		});
 
