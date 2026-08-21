@@ -1,6 +1,17 @@
-import { Module } from "@nestjs/common";
+import {
+	ClassSerializerInterceptor,
+	MiddlewareConsumer,
+	Module,
+	NestModule
+} from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
-import { APP_GUARD } from "@nestjs/core";
+import {
+	APP_FILTER,
+	APP_GUARD,
+	APP_INTERCEPTOR,
+	APP_PIPE,
+	Reflector
+} from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { TypeOrmModule } from "@nestjs/typeorm";
 
@@ -10,6 +21,9 @@ import appConfig from "./common/config/app.config";
 import authConfig from "./common/config/auth.config";
 import corsConfig from "./common/config/cors.config";
 import databaseConfig from "./common/config/database.config";
+import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
+import { JsonContentTypeMiddleware } from "./common/middleware/json-content-type.middleware";
+import { RequestValidationPipe } from "./common/pipes/request-validation.pipe";
 import { MonthsModule } from "./months/months.module";
 import { PeriodsModule } from "./periods/periods.module";
 import { SectionsModule } from "./sections/sections.module";
@@ -32,6 +46,22 @@ import { UsersModule } from "./users/users.module";
 		MonthsModule
 	],
 	controllers: [],
-	providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }]
+	providers: [
+		{ provide: APP_FILTER, useClass: AllExceptionsFilter },
+		{ provide: APP_GUARD, useClass: ThrottlerGuard },
+		{ provide: APP_PIPE, useClass: RequestValidationPipe },
+		{
+			provide: APP_INTERCEPTOR,
+			inject: [Reflector],
+			useFactory: (reflector: Reflector) =>
+				new ClassSerializerInterceptor(reflector, {
+					excludeExtraneousValues: true
+				})
+		}
+	]
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+	configure(consumer: MiddlewareConsumer): void {
+		consumer.apply(JsonContentTypeMiddleware).forRoutes("*path");
+	}
+}
