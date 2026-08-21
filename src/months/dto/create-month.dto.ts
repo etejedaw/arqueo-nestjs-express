@@ -1,13 +1,13 @@
 import { IsInt, Max, Min } from "class-validator";
 
 export class CreateMonthDto {
-	@IsInt()
-	@Min(2000)
 	@Max(2100)
+	@Min(2000)
+	@IsInt()
 	year: number;
 
-	@IsInt()
-	@Min(1)
 	@Max(12)
+	@Min(1)
+	@IsInt()
 	month: number;
 }
