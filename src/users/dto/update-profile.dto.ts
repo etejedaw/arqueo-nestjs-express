@@ -4,10 +4,10 @@ import { Trim } from "../../common/decorators/trim.decorator";
 import { MAX_USER_NAME_LENGTH } from "../users.constants";
 
 export class UpdateProfileDto {
-	@ValidateIf((_object, value) => value !== undefined)
 	@Trim()
+	@MaxLength(MAX_USER_NAME_LENGTH)
 	@IsString()
 	@IsNotEmpty()
-	@MaxLength(MAX_USER_NAME_LENGTH)
+	@ValidateIf((_object, value) => value !== undefined)
 	readonly name?: string;
 }
