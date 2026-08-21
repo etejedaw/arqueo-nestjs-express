@@ -96,9 +96,12 @@ docs: |-
   ## Errors
   - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
   - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
-  - `400 BAD_REQUEST` — `year` o `month` no son enteros, o están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
-  - `404 NOT_FOUND` — no existe el mes.
-  - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de llegar al `ValidationPipe`.
-  - `409 CONFLICT` — se mandó un `code` que ya existe en ese mes.
-  - `422 UNPROCESSABLE_ENTITY` — body inválido según el DTO: `name` o `type` ausentes, `type` fuera de `income` y `expense`, `sortOrder` negativo o no entero, `countsInTotal` o `connect` no booleanos, `shareType` fuera de `percent` y `fixed`, `shareValue` fuera de 0 a 100 con `percent`, `code` que no es un slug, o campos extra no permitidos.
+  - `400 BAD_REQUEST` — `year` o `month` no son enteros escritos en decimal (`abc`, `9.5`, `0x9` o `9e0`).
+  - `400 INVALID_PERIOD` — `year` o `month` están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
+  - `404 PERIOD_NOT_FOUND` — no existe el mes, o es de otro usuario.
+  - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
+  - `409 SECTION_CODE_ALREADY_IN_USE` — se mandó un `code` que ya existe en ese mes.
+  - `422 VALIDATION_FAILED` — body inválido según el DTO: `name` o `type` ausentes, `type` fuera de `income` y `expense`, `sortOrder` negativo o no entero, `countsInTotal` o `connect` no booleanos, `shareType` fuera de `percent` y `fixed`, `shareValue` negativo o no entero, `code` que no es un slug, o campos extra no permitidos. Responde `details: [{ field, messages }]` con un solo mensaje en español por campo.
+  - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
+  - `422 INVALID_SHARE` — con `shareType` `percent`, `shareValue` es mayor que 100.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.
