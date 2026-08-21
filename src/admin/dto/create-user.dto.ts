@@ -12,9 +12,9 @@ import { MAX_USER_NAME_LENGTH } from "../admin.constants";
 
 export class CreateUserDto {
 	@Trim()
+	@MaxLength(MAX_USER_NAME_LENGTH)
 	@IsString()
 	@IsNotEmpty()
-	@MaxLength(MAX_USER_NAME_LENGTH)
 	readonly name: string;
 
 	@Trim() @ToLowerCase() @IsEmail() readonly email: string;
