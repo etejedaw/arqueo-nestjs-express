@@ -1,6 +1,9 @@
-import authConfig from "../../../src/common/config/auth.config";
+import authConfig, {
+	sessionsConfig
+} from "../../../src/common/config/auth.config";
 
 const DEFAULT_ACCESS_SECRET = "arqueo-dev-access-secret";
+const MS_PER_DAY = 86_400_000;
 
 describe("authConfig", () => {
 	const originalEnv = process.env;
@@ -13,10 +16,10 @@ describe("authConfig", () => {
 		process.env = originalEnv;
 	});
 
-	it("falls back to the development secret and a one day access token", () => {
+	it("falls back to the development secret and a fifteen minutes access token", () => {
 		expect(authConfig()).toEqual({
 			secret: DEFAULT_ACCESS_SECRET,
-			signOptions: { expiresIn: "1d" }
+			signOptions: { expiresIn: "15m" }
 		});
 	});
 
@@ -53,4 +56,41 @@ describe("authConfig", () => {
 
 		expect(() => authConfig()).toThrow("Invalid auth env config");
 	});
+});
+
+describe("sessionsConfig", () => {
+	const originalEnv = process.env;
+
+	beforeEach(() => {
+		process.env = {};
+	});
+
+	afterEach(() => {
+		process.env = originalEnv;
+	});
+
+	it("falls back to a seven days refresh token", () => {
+		expect(sessionsConfig()).toEqual({
+			refreshTokenLifetimeMs: 7 * MS_PER_DAY
+		});
+	});
+
+	it("takes the refresh token lifetime in days from the environment", () => {
+		process.env.REFRESH_TOKEN_EXPIRES_IN_DAYS = "30";
+
+		expect(sessionsConfig()).toEqual({
+			refreshTokenLifetimeMs: 30 * MS_PER_DAY
+		});
+	});
+
+	it.each(["0", "-1", "1.5", "siete", "7d", ""])(
+		"throws when the refresh token lifetime is %p",
+		days => {
+			process.env.REFRESH_TOKEN_EXPIRES_IN_DAYS = days;
+
+			expect(() => sessionsConfig()).toThrow(
+				"Invalid sessions env config"
+			);
+		}
+	);
 });
