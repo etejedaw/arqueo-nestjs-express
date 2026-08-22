@@ -29,9 +29,7 @@ settings:
 docs: |-
   # Login
 
-  Valida email y contraseña y devuelve un access token JWT. Es lo único que
-  devuelve: el perfil del usuario se pide aparte a `GET /users/me`. Todavía no
-  hay refresh token: cuando el access expira hay que volver a loguearse.
+  Valida email y contraseña, abre una sesión y devuelve un access token JWT en el body y un refresh token en la cookie `refresh_token`. El perfil del usuario se pide aparte a `GET /users/me`. Cuando el access token vence, `Refresh` entrega otro sin volver a pedir la contraseña.
 
   **Auth:** public
 
@@ -60,15 +58,19 @@ docs: |-
   }
   ```
 
+  ```
+  Set-Cookie: refresh_token=<token>; Path=/v1/auth; Expires=<fecha>; HttpOnly; Secure; SameSite=Strict
+  ```
+
+  El refresh token viaja solo en la cookie, nunca en el body: `HttpOnly` impide que el JavaScript del frontend lo lea y `Path=/v1/auth` hace que el navegador solo lo mande a los endpoints de auth. El frontend llama con `credentials: "include"` y comparte sitio con la API para que `SameSite=Strict` deje pasar la cookie. Mientras las rutas sigan bajo `/api/v1`, el navegador no manda la cookie a `/api/v1/auth/refresh`: el `Path` ya apunta a las rutas sin prefijo.
+
+  Cada login abre una sesión nueva: una fila en `refresh_tokens` con el hash SHA-256 del token (nunca el token), el usuario y el vencimiento. La cookie dura lo mismo que la sesión, `REFRESH_TOKEN_EXPIRES_IN_DAYS` (por defecto 7 días).
+
   La respuesta pasa por `@Serialize(LoginResponse)` (el de `auth/responses`):
   solo sale `accessToken`, sin envolver en `data`. Ningún dato del usuario, y
   el hash bcrypt menos.
 
-  El token se firma con HS256 y su payload es `{ sub, iat, exp }`, donde `sub`
-  es el id del usuario. El secreto y la expiración salen de
-  `JWT_ACCESS_SECRET` y `JWT_ACCESS_EXPIRES_IN` (por defecto un día). Un
-  script `after-response` lo guarda en la variable `{{TOKEN}}` de Bruno, que
-  usan los endpoints protegidos como `Get Me`.
+  El access token se firma con HS256 y su payload es `{ sub, iat, exp }`, donde `sub` es el id del usuario. El secreto y la expiración salen de `JWT_ACCESS_SECRET` y `JWT_ACCESS_EXPIRES_IN` (por defecto 15 minutos). Un script `after-response` lo guarda en la variable `{{TOKEN}}` de Bruno, que usan los endpoints protegidos como `Get Me`.
 
   Los usuarios desactivados (soft delete con `deletedAt`) no los encuentra
   `findByEmail`, así que no pueden loguearse. Un token ya emitido también deja
@@ -83,7 +85,7 @@ docs: |-
   es observable desde afuera y permite enumerar qué correos tienen cuenta.
 
   ## Errors
-  - `401 InvalidCredentialsError` — el email no corresponde a ningún usuario activo, o la contraseña no coincide. La respuesta es la misma en ambos casos, a propósito.
+  - `401 InvalidCredentialsError` — el email no corresponde a ningún usuario activo, o la contraseña no coincide. La respuesta es la misma en ambos casos, a propósito. No abre sesión ni manda cookie.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de llegar al `ValidationPipe`.
   - `422 UNPROCESSABLE_ENTITY` — body inválido según el DTO: email con formato incorrecto, `password` vacío o ausente, o campos extra no permitidos.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

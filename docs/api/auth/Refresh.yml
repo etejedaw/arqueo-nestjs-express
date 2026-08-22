@@ -1,0 +1,53 @@
+info:
+  name: Refresh
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{BASE_URL}}/auth/refresh"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: if (res.status === 200) bru.setVar("TOKEN", res.body.accessToken)
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Refresh
+
+  Cambia el refresh token de la cookie por uno nuevo y entrega un access token nuevo, sin pedir la contraseña. El frontend lo llama cuando el access token vence.
+
+  **Auth:** cookie `refresh_token` (la entrega `Login`)
+
+  No lleva body ni header `Authorization`: si llega un access token, se ignora. La cookie la manda el navegador solo, porque su `Path` es `/v1/auth`. En Bruno, la cookie queda en el cookie jar después de `Login`; mientras las rutas sigan bajo `/api/v1` el `Path` no coincide y hay que mandarla a mano en el header `Cookie: refresh_token=<token>`.
+
+  ## Response 200
+  ```json
+  {
+    "accessToken": "<jwt>"
+  }
+  ```
+
+  ```
+  Set-Cookie: refresh_token=<token nuevo>; Path=/v1/auth; Expires=<fecha>; HttpOnly; Secure; SameSite=Strict
+  ```
+
+  Cada refresh rota el token, en una transacción que bloquea su fila: el usado queda marcado con `rotated_at` y se guarda hasta que vence, y el nuevo nace con el vencimiento completo (`REFRESH_TOKEN_EXPIRES_IN_DAYS`, por defecto 7 días). Así una sesión en uso no vence y una abandonada sí. El access token sale igual que en `Login`. Un script `after-response` lo guarda en `{{TOKEN}}`.
+
+  El usuario se valida igual que en `JwtAuthGuard`: uno desactivado no refresca, y su token queda sin rotar, así que si lo reactivan antes de que venza, la sesión vuelve. Borrar al usuario borra sus refresh tokens en cascada.
+
+  ## Reuso de un token ya rotado
+  - Dentro de los 30 segundos desde la rotación responde `409` sin cerrar sesiones ni tocar la cookie: es otra pestaña que mandó el token viejo antes de recibir el nuevo, y reintenta con la cookie que ya tiene. Dos refresh simultáneos con el mismo token terminan en un `200` y el resto en `409`, con una sola sesión nueva.
+  - Pasados los 30 segundos, el reuso solo se explica si alguien más tiene una copia: cierra todas las sesiones del usuario, responde `401` y limpia la cookie.
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta la cookie, viene vacía o no es texto, el token no existe (nunca se emitió o se cerró con `Logout`), venció, el usuario fue desactivado o borrado, o es un reuso pasada la ventana de gracia. Todos responden igual y limpian la cookie (`Set-Cookie: refresh_token=; Path=/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; ...`).
+  - `409 CONFLICT` — el token ya se rotó hace menos de 30 segundos. No limpia la cookie ni cierra sesiones.
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

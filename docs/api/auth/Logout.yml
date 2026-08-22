@@ -1,0 +1,38 @@
+info:
+  name: Logout
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{BASE_URL}}/auth/logout"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Logout
+
+  Cierra la sesión de la cookie `refresh_token` y limpia la cookie. Las otras sesiones del usuario siguen abiertas.
+
+  **Auth:** cookie `refresh_token` (la entrega `Login`)
+
+  No lleva body ni header `Authorization`. Igual que en `Refresh`, mientras las rutas sigan bajo `/api/v1` hay que mandar la cookie a mano en Bruno (`Cookie: refresh_token=<token>`).
+
+  ## Response 204
+  Sin body.
+
+  ```
+  Set-Cookie: refresh_token=; Path=/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict
+  ```
+
+  El token se borra de `refresh_tokens` en vez de marcarse como rotado: reenviarlo a `Refresh` responde `401` como un token que no existe, sin cerrar las otras sesiones del usuario. El access token ya emitido sigue sirviendo hasta que vence (`JWT_ACCESS_EXPIRES_IN`, por defecto 15 minutos); el frontend lo descarta.
+
+  Es idempotente: sin cookie, con un token que no existe o repitiendo el logout, responde `204` y limpia la cookie igual. Un usuario desactivado también puede cerrar su sesión.
+
+  ## Errors
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.
