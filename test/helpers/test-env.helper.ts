@@ -12,6 +12,7 @@ const TEST_ENV: Record<string, string> = {
 	DB_DATABASE: "arqueo_test",
 	JWT_ACCESS_SECRET: "arqueo-e2e-access-secret",
 	JWT_ACCESS_EXPIRES_IN: "1h",
+	REFRESH_TOKEN_EXPIRES_IN_DAYS: "7",
 	CORS_ORIGINS: ""
 };
 
