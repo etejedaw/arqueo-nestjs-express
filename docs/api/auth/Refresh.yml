@@ -26,7 +26,7 @@ docs: |-
 
   **Auth:** cookie `refresh_token` (la entrega `Login`)
 
-  No lleva body ni header `Authorization`: si llega un access token, se ignora. La cookie la manda el navegador solo, porque su `Path` es `/v1/auth`. En Bruno, la cookie queda en el cookie jar después de `Login`; mientras las rutas sigan bajo `/api/v1` el `Path` no coincide y hay que mandarla a mano en el header `Cookie: refresh_token=<token>`.
+  No lleva body ni header `Authorization`: si llega un access token, se ignora. La cookie la manda el navegador solo, porque su `Path` es `/v1/auth`. En Bruno, la cookie queda en el cookie jar después de `Login`.
 
   ## Response 200
   ```json
@@ -48,6 +48,6 @@ docs: |-
   - Pasados los 30 segundos, el reuso solo se explica si alguien más tiene una copia: cierra todas las sesiones del usuario, responde `401` y limpia la cookie.
 
   ## Errors
-  - `401 UNAUTHORIZED` — falta la cookie, viene vacía o no es texto, el token no existe (nunca se emitió o se cerró con `Logout`), venció, el usuario fue desactivado o borrado, o es un reuso pasada la ventana de gracia. Todos responden igual y limpian la cookie (`Set-Cookie: refresh_token=; Path=/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; ...`).
-  - `409 CONFLICT` — el token ya se rotó hace menos de 30 segundos. No limpia la cookie ni cierra sesiones.
+  - `401 INVALID_REFRESH_TOKEN` — falta la cookie, viene vacía o no es texto, el token no existe (nunca se emitió o se cerró con `Logout`), venció, el usuario fue desactivado o borrado, o es un reuso pasada la ventana de gracia. Todos responden igual y limpian la cookie (`Set-Cookie: refresh_token=; Path=/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; ...`).
+  - `409 REFRESH_TOKEN_ALREADY_ROTATED` — el token ya se rotó hace menos de 30 segundos. No limpia la cookie ni cierra sesiones.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

@@ -21,7 +21,7 @@ docs: |-
 
   **Auth:** cookie `refresh_token` (la entrega `Login`)
 
-  No lleva body ni header `Authorization`. Igual que en `Refresh`, mientras las rutas sigan bajo `/api/v1` hay que mandar la cookie a mano en Bruno (`Cookie: refresh_token=<token>`).
+  No lleva body ni header `Authorization`. En Bruno, la cookie queda en el cookie jar después de `Login`.
 
   ## Response 204
   Sin body.

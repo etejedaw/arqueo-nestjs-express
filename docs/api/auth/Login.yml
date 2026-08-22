@@ -47,8 +47,8 @@ docs: |-
   }
   ```
 
-  El email se recorta y se pasa a minúsculas en el DTO antes de validarse. El
-  `ValidationPipe` global corre con `whitelist` y `forbidNonWhitelisted`, así
+  El email se recorta y se pasa a minúsculas en el DTO antes de validarse. El pipe
+  de validación global corre con `whitelist` y `forbidNonWhitelisted`, así
   que cualquier campo extra en el body hace fallar la request.
 
   ## Response 200
@@ -62,7 +62,7 @@ docs: |-
   Set-Cookie: refresh_token=<token>; Path=/v1/auth; Expires=<fecha>; HttpOnly; Secure; SameSite=Strict
   ```
 
-  El refresh token viaja solo en la cookie, nunca en el body: `HttpOnly` impide que el JavaScript del frontend lo lea y `Path=/v1/auth` hace que el navegador solo lo mande a los endpoints de auth. El frontend llama con `credentials: "include"` y comparte sitio con la API para que `SameSite=Strict` deje pasar la cookie. Mientras las rutas sigan bajo `/api/v1`, el navegador no manda la cookie a `/api/v1/auth/refresh`: el `Path` ya apunta a las rutas sin prefijo.
+  El refresh token viaja solo en la cookie, nunca en el body: `HttpOnly` impide que el JavaScript del frontend lo lea y `Path=/v1/auth` hace que el navegador solo lo mande a los endpoints de auth. El frontend llama con `credentials: "include"` y comparte sitio con la API para que `SameSite=Strict` deje pasar la cookie.
 
   Cada login abre una sesión nueva: una fila en `refresh_tokens` con el hash SHA-256 del token (nunca el token), el usuario y el vencimiento. La cookie dura lo mismo que la sesión, `REFRESH_TOKEN_EXPIRES_IN_DAYS` (por defecto 7 días).
 
@@ -85,7 +85,8 @@ docs: |-
   es observable desde afuera y permite enumerar qué correos tienen cuenta.
 
   ## Errors
-  - `401 InvalidCredentialsError` — el email no corresponde a ningún usuario activo, o la contraseña no coincide. La respuesta es la misma en ambos casos, a propósito. No abre sesión ni manda cookie.
-  - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de llegar al `ValidationPipe`.
-  - `422 UNPROCESSABLE_ENTITY` — body inválido según el DTO: email con formato incorrecto, `password` vacío o ausente, o campos extra no permitidos.
+  - `401 INVALID_CREDENTIALS` — el email no corresponde a ningún usuario activo, o la contraseña no coincide. La respuesta es la misma en ambos casos, a propósito. No abre sesión ni manda cookie.
+  - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
+  - `422 VALIDATION_FAILED` — body inválido según el DTO: email con formato incorrecto, `password` vacío o ausente, o campos extra no permitidos. Responde `details: [{ field, messages }]` con un solo mensaje en español por campo.
+  - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`), por ejemplo un formulario.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.
