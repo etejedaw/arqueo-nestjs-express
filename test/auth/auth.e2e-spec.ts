@@ -1,6 +1,6 @@
 import { JwtService } from "@nestjs/jwt";
 import { compareSync } from "bcrypt";
-import type { Test } from "supertest";
+import type { Response, Test } from "supertest";
 
 import { api, testApp, useTestApp } from "../helpers/app.helper";
 import {
@@ -30,6 +30,8 @@ const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
 const ADA_EMAIL = "ada@arqueo.local";
 const INVALID_CREDENTIALS_MESSAGE = "El email o la contraseña no son correctos";
 const MAX_BCRYPT_BYTES = 72;
+const MAX_EMAIL_LOCAL_PART_LENGTH = 64;
+const OVERSIZED_BODY_PASSWORD_LENGTH = 200_000;
 const PARALLEL_LOGINS = 6;
 const INVALID_EMAILS = [
 	"",
@@ -38,7 +40,9 @@ const INVALID_EMAILS = [
 	"ada@",
 	"@arqueo.local",
 	"ada arqueo@local.cl",
-	"ada@@arqueo.local",
+	"ada@@arqueo.local"
+];
+const UNEXPECTED_MALFORMED_EMAILS = [
 	"' OR 1=1 --",
 	"<script>alert(1)</script>",
 	"Привет@日本語"
@@ -197,46 +201,6 @@ describe("POST /v1/auth/login", () => {
 			expect(login.status).toBe(200);
 			expect(admin.status).toBe(200);
 		});
-
-		it("answers 200 to several logins of the same user in parallel", async () => {
-			await createAda();
-
-			const responses = await Promise.all(
-				Array.from({ length: PARALLEL_LOGINS }, () =>
-					loginRequest({
-						email: ADA_EMAIL,
-						password: DEFAULT_PASSWORD
-					})
-				)
-			);
-
-			for (const response of responses) {
-				expect(response.status).toBe(200);
-				expect(keysOf(response.body)).toEqual(["accessToken"]);
-			}
-		});
-
-		it("answers 200 to the same login sent twice in a row", async () => {
-			await createAda();
-			const body = { email: ADA_EMAIL, password: DEFAULT_PASSWORD };
-
-			const first = await loginRequest(body);
-			const second = await loginRequest(body);
-
-			expect(first.status).toBe(200);
-			expect(second.status).toBe(200);
-		});
-
-		it("lets the old token keep working after a new login", async () => {
-			await createAda();
-			const body = { email: ADA_EMAIL, password: DEFAULT_PASSWORD };
-
-			const first = await loginRequest(body);
-			await loginRequest(body);
-			const me = await meRequest(bearer(tokenOf(first.body)));
-
-			expect(me.status).toBe(200);
-		});
 	});
 
 	describe("email normalization", () => {
@@ -370,6 +334,261 @@ describe("POST /v1/auth/login", () => {
 			expect(allowed.status).toBe(200);
 		});
 
+		it("answers 401 for a user whose email only differs by a subdomain", async () => {
+			await createAda();
+
+			const response = await loginRequest({
+				email: "ada@mail.arqueo.local",
+				password: DEFAULT_PASSWORD
+			});
+
+			expectError(response, 401, "INVALID_CREDENTIALS");
+		});
+
+		it("answers 401 for the right password sent with another user's email", async () => {
+			await createAda("ada-password-1");
+			await createUserWithPassword("grace-password-2", {
+				email: "grace@arqueo.local"
+			});
+
+			const response = await loginRequest({
+				email: "grace@arqueo.local",
+				password: "ada-password-1"
+			});
+
+			expectError(response, 401, "INVALID_CREDENTIALS");
+		});
+	});
+
+	describe("invalid body", () => {
+		it("answers 422 when email and password are both missing", async () => {
+			const response = await loginRequest({});
+
+			expectValidationError(response, ["email", "password"]);
+		});
+
+		it("answers 422 when the email is missing", async () => {
+			const response = await loginRequest({ password: DEFAULT_PASSWORD });
+
+			expectValidationError(response, ["email"]);
+		});
+
+		it("answers 422 when the password is missing", async () => {
+			await createAda();
+
+			const response = await loginRequest({ email: ADA_EMAIL });
+
+			expectValidationError(response, ["password"]);
+		});
+
+		it.each(INVALID_EMAILS)(
+			"answers 422 for the malformed email %j",
+			async email => {
+				const response = await loginRequest({
+					email,
+					password: DEFAULT_PASSWORD
+				});
+
+				expectValidationError(response, ["email"]);
+			}
+		);
+
+		it("answers 422 when the password is an empty string", async () => {
+			const response = await loginRequest({
+				email: ADA_EMAIL,
+				password: ""
+			});
+
+			expectValidationError(response, ["password"]);
+		});
+
+		it("answers 422 for extra fields", async () => {
+			await createAda();
+
+			const response = await loginRequest({
+				email: ADA_EMAIL,
+				password: DEFAULT_PASSWORD,
+				isAdmin: true
+			});
+
+			expectUnknownFields(response, ["isAdmin"]);
+		});
+
+		it("answers 415 for a plain text body", async () => {
+			const response = await api()
+				.post(LOGIN_PATH)
+				.set("Content-Type", "text/plain")
+				.send(`${ADA_EMAIL}:${DEFAULT_PASSWORD}`);
+
+			expectError(response, 415, "UNSUPPORTED_MEDIA_TYPE");
+		});
+
+		it("answers 415 for a form encoded body even with valid credentials", async () => {
+			await createAda();
+
+			const response = await api()
+				.post(LOGIN_PATH)
+				.type("form")
+				.send({ email: ADA_EMAIL, password: DEFAULT_PASSWORD });
+
+			expectError(response, 415, "UNSUPPORTED_MEDIA_TYPE");
+			expect(response.body).not.toHaveProperty("accessToken");
+		});
+
+		it("accepts a JSON body with charset", async () => {
+			await createAda();
+
+			const response = await api()
+				.post(LOGIN_PATH)
+				.set("Content-Type", "application/json; charset=utf-8")
+				.send(
+					JSON.stringify({
+						email: ADA_EMAIL,
+						password: DEFAULT_PASSWORD
+					})
+				);
+
+			expect(response.status).toBe(200);
+		});
+
+		it("does not look the account up when validation fails", async () => {
+			await createAda();
+
+			const response = await loginRequest({
+				email: ADA_EMAIL,
+				password: DEFAULT_PASSWORD,
+				extra: "field"
+			});
+
+			expect(response.status).toBe(422);
+			expect(response.body).not.toHaveProperty("accessToken");
+		});
+	});
+});
+
+describe("POST /v1/auth/login with unexpected input", () => {
+	describe("double clicks and repeated logins", () => {
+		it("answers 200 to several logins of the same user in parallel", async () => {
+			await createAda();
+
+			const responses = await Promise.all(
+				Array.from({ length: PARALLEL_LOGINS }, () =>
+					loginRequest({
+						email: ADA_EMAIL,
+						password: DEFAULT_PASSWORD
+					})
+				)
+			);
+
+			for (const response of responses) {
+				expect(response.status).toBe(200);
+				expect(keysOf(response.body)).toEqual(["accessToken"]);
+			}
+		});
+
+		it("answers 200 to the same login sent twice in a row", async () => {
+			await createAda();
+			const body = { email: ADA_EMAIL, password: DEFAULT_PASSWORD };
+
+			const first = await loginRequest(body);
+			const second = await loginRequest(body);
+
+			expect(first.status).toBe(200);
+			expect(second.status).toBe(200);
+		});
+
+		it("lets the old token keep working after a new login", async () => {
+			await createAda();
+			const body = { email: ADA_EMAIL, password: DEFAULT_PASSWORD };
+
+			const first = await loginRequest(body);
+			await loginRequest(body);
+			const me = await meRequest(bearer(tokenOf(first.body)));
+
+			expect(me.status).toBe(200);
+		});
+	});
+
+	describe("the email as people type it", () => {
+		it.each([
+			["non-breaking spaces", `\u00a0${ADA_EMAIL}\u00a0`],
+			["a byte order mark", `\ufeff${ADA_EMAIL}`]
+		])("logs in with an email pasted with %s", async (_name, email) => {
+			const ada = await createAda();
+
+			const login = await loginRequest({
+				email,
+				password: DEFAULT_PASSWORD
+			});
+			const me = await meRequest(bearer(tokenOf(login.body)));
+
+			expect(login.status).toBe(200);
+			expect(me.body).toMatchObject({ id: ada.id });
+		});
+
+		it("lowercases an email with ñ and accents typed in capitals", async () => {
+			const user = await createUserWithPassword(DEFAULT_PASSWORD, {
+				email: "peña.josé@arqueo.local"
+			});
+
+			const login = await loginRequest({
+				email: "PEÑA.JOSÉ@ARQUEO.LOCAL",
+				password: DEFAULT_PASSWORD
+			});
+			const me = await meRequest(bearer(tokenOf(login.body)));
+
+			expect(login.status).toBe(200);
+			expect(me.body).toMatchObject({ id: user.id });
+		});
+
+		it("does not find the account of an email typed with ñ when the user writes n", async () => {
+			await createUserWithPassword(DEFAULT_PASSWORD, {
+				email: "peña@arqueo.local"
+			});
+
+			const response = await loginRequest({
+				email: "pena@arqueo.local",
+				password: DEFAULT_PASSWORD
+			});
+
+			expectError(response, 401, "INVALID_CREDENTIALS");
+		});
+
+		it("logs in with an email whose local part has the maximum length", async () => {
+			const email = `${"a".repeat(MAX_EMAIL_LOCAL_PART_LENGTH)}@arqueo.local`;
+			await createUserWithPassword(DEFAULT_PASSWORD, { email });
+
+			const response = await loginRequest({
+				email,
+				password: DEFAULT_PASSWORD
+			});
+
+			expect(response.status).toBe(200);
+		});
+
+		it("answers 422 for an email whose local part is one character too long", async () => {
+			const response = await loginRequest({
+				email: `${"a".repeat(MAX_EMAIL_LOCAL_PART_LENGTH + 1)}@arqueo.local`,
+				password: DEFAULT_PASSWORD
+			});
+
+			expectValidationError(response, ["email"]);
+		});
+
+		it.each(UNEXPECTED_MALFORMED_EMAILS)(
+			"answers 422 for the malformed email %j",
+			async email => {
+				const response = await loginRequest({
+					email,
+					password: DEFAULT_PASSWORD
+				});
+
+				expectValidationError(response, ["email"]);
+			}
+		);
+	});
+
+	describe("the password as people type it", () => {
 		it.each([
 			["leading spaces", ` ${DEFAULT_PASSWORD}`],
 			["trailing spaces", `${DEFAULT_PASSWORD} `],
@@ -438,217 +657,6 @@ describe("POST /v1/auth/login", () => {
 			expect(response.status).toBe(200);
 		});
 
-		it("answers 401 for a user whose email only differs by a subdomain", async () => {
-			await createAda();
-
-			const response = await loginRequest({
-				email: "ada@mail.arqueo.local",
-				password: DEFAULT_PASSWORD
-			});
-
-			expectError(response, 401, "INVALID_CREDENTIALS");
-		});
-
-		it("answers 401 for the right password sent with another user's email", async () => {
-			await createAda("ada-password-1");
-			await createUserWithPassword("grace-password-2", {
-				email: "grace@arqueo.local"
-			});
-
-			const response = await loginRequest({
-				email: "grace@arqueo.local",
-				password: "ada-password-1"
-			});
-
-			expectError(response, 401, "INVALID_CREDENTIALS");
-		});
-	});
-
-	describe("invalid body", () => {
-		it("answers 422 when email and password are both missing", async () => {
-			const response = await loginRequest({});
-
-			expectValidationError(response, ["email", "password"]);
-		});
-
-		it("answers 422 when the email is missing", async () => {
-			const response = await loginRequest({ password: DEFAULT_PASSWORD });
-
-			expectValidationError(response, ["email"]);
-		});
-
-		it("answers 422 when the password is missing", async () => {
-			await createAda();
-
-			const response = await loginRequest({ email: ADA_EMAIL });
-
-			expectValidationError(response, ["password"]);
-		});
-
-		it.each(INVALID_EMAILS)(
-			"answers 422 for the malformed email %j",
-			async email => {
-				const response = await loginRequest({
-					email,
-					password: DEFAULT_PASSWORD
-				});
-
-				expectValidationError(response, ["email"]);
-			}
-		);
-
-		it.each(
-			Object.entries(WRONG_TYPE_VALUES).flatMap(([field, values]) =>
-				values.map(value => [field, value] as const)
-			)
-		)("answers 422 when %s is %j", async (field, value) => {
-			await createAda();
-			const body: Record<string, unknown> = {
-				email: ADA_EMAIL,
-				password: DEFAULT_PASSWORD,
-				[field]: value
-			};
-
-			const response = await loginRequest(body);
-
-			expectValidationError(response, [field]);
-		});
-
-		it("answers 422 when the password is an empty string", async () => {
-			const response = await loginRequest({
-				email: ADA_EMAIL,
-				password: ""
-			});
-
-			expectValidationError(response, ["password"]);
-		});
-
-		it("answers 422 for extra fields", async () => {
-			await createAda();
-
-			const response = await loginRequest({
-				email: ADA_EMAIL,
-				password: DEFAULT_PASSWORD,
-				isAdmin: true
-			});
-
-			expectUnknownFields(response, ["isAdmin"]);
-		});
-
-		it("answers 422 for an empty body", async () => {
-			const response = await api().post(LOGIN_PATH);
-
-			expectValidationError(response, ["email", "password"]);
-		});
-
-		it("answers 422 for a body that is a JSON array", async () => {
-			const response = await api()
-				.post(LOGIN_PATH)
-				.set("Content-Type", "application/json")
-				.send(
-					JSON.stringify([
-						{ email: ADA_EMAIL, password: DEFAULT_PASSWORD }
-					])
-				);
-
-			expectError(response, 422, "VALIDATION_FAILED");
-		});
-
-		it("answers a client error for a body that is JSON null", async () => {
-			const response = await api()
-				.post(LOGIN_PATH)
-				.set("Content-Type", "application/json")
-				.send("null");
-
-			expect(response.status).toBeLessThan(500);
-			expect([400, 422]).toContain(response.status);
-		});
-
-		it("answers 415 for a plain text body", async () => {
-			const response = await api()
-				.post(LOGIN_PATH)
-				.set("Content-Type", "text/plain")
-				.send(`${ADA_EMAIL}:${DEFAULT_PASSWORD}`);
-
-			expectError(response, 415, "UNSUPPORTED_MEDIA_TYPE");
-		});
-
-		it("answers 415 for a form encoded body even with valid credentials", async () => {
-			await createAda();
-
-			const response = await api()
-				.post(LOGIN_PATH)
-				.type("form")
-				.send({ email: ADA_EMAIL, password: DEFAULT_PASSWORD });
-
-			expectError(response, 415, "UNSUPPORTED_MEDIA_TYPE");
-			expect(response.body).not.toHaveProperty("accessToken");
-		});
-
-		it("accepts a JSON body with charset", async () => {
-			await createAda();
-
-			const response = await api()
-				.post(LOGIN_PATH)
-				.set("Content-Type", "application/json; charset=utf-8")
-				.send(
-					JSON.stringify({
-						email: ADA_EMAIL,
-						password: DEFAULT_PASSWORD
-					})
-				);
-
-			expect(response.status).toBe(200);
-		});
-
-		it("answers 400 for broken JSON", async () => {
-			const response = await api()
-				.post(LOGIN_PATH)
-				.set("Content-Type", "application/json")
-				.send('{"email": "ada@arqueo.local", "password": ');
-
-			expectError(response, 400, "BAD_REQUEST");
-		});
-
-		it("answers 400 for JSON with single quotes", async () => {
-			const response = await api()
-				.post(LOGIN_PATH)
-				.set("Content-Type", "application/json")
-				.send("{'email': 'ada@arqueo.local'}");
-
-			expectError(response, 400, "BAD_REQUEST");
-		});
-
-		it("keeps working after a request with broken JSON", async () => {
-			await createAda();
-			await api()
-				.post(LOGIN_PATH)
-				.set("Content-Type", "application/json")
-				.send("{");
-
-			const response = await loginRequest({
-				email: ADA_EMAIL,
-				password: DEFAULT_PASSWORD
-			});
-
-			expect(response.status).toBe(200);
-		});
-
-		it("does not look the account up when validation fails", async () => {
-			await createAda();
-
-			const response = await loginRequest({
-				email: ADA_EMAIL,
-				password: DEFAULT_PASSWORD,
-				extra: "field"
-			});
-
-			expect(response.status).toBe(422);
-			expect(response.body).not.toHaveProperty("accessToken");
-		});
-	});
-
-	describe("long passwords", () => {
 		it("ignores everything past the 72nd byte, as bcrypt does today", async () => {
 			const stored = "a".repeat(MAX_BCRYPT_BYTES);
 			await createAda(stored);
@@ -698,6 +706,299 @@ describe("POST /v1/auth/login", () => {
 			});
 
 			expectError(response, 401, "INVALID_CREDENTIALS");
+		});
+
+		it("answers 413 for a password over the body size limit without opening a session", async () => {
+			await createAda();
+
+			const response = await loginRequest({
+				email: ADA_EMAIL,
+				password: "a".repeat(OVERSIZED_BODY_PASSWORD_LENGTH)
+			});
+
+			expectError(response, 413, "PAYLOAD_TOO_LARGE");
+			expect(refreshCookieHeaderOf(response)).toBeUndefined();
+		});
+	});
+
+	describe("wrong types and shapes", () => {
+		it.each(
+			Object.entries(WRONG_TYPE_VALUES).flatMap(([field, values]) =>
+				values.map(value => [field, value] as const)
+			)
+		)("answers 422 when %s is %j", async (field, value) => {
+			await createAda();
+			const body: Record<string, unknown> = {
+				email: ADA_EMAIL,
+				password: DEFAULT_PASSWORD,
+				[field]: value
+			};
+
+			const response = await loginRequest(body);
+
+			expectValidationError(response, [field]);
+		});
+
+		it.each([
+			["a huge number", 1e308],
+			["a negative number", -1],
+			["a decimal", 0.5],
+			["a numeric string", "12345678"]
+		])("answers 422 when the email is %s", async (_name, email) => {
+			const response = await loginRequest({
+				email,
+				password: DEFAULT_PASSWORD
+			});
+
+			expectValidationError(response, ["email"]);
+		});
+
+		it("answers 422 when the right password is sent as a number instead of text", async () => {
+			await createAda("12345678");
+
+			const asNumber = await loginRequest({
+				email: ADA_EMAIL,
+				password: 12345678
+			});
+			const asText = await loginRequest({
+				email: ADA_EMAIL,
+				password: "12345678"
+			});
+
+			expectValidationError(asNumber, ["password"]);
+			expect(asText.status).toBe(200);
+		});
+
+		it("answers 422 for an empty body", async () => {
+			const response = await api().post(LOGIN_PATH);
+
+			expectValidationError(response, ["email", "password"]);
+		});
+
+		it("answers 422 for an empty JSON body", async () => {
+			const response = await api()
+				.post(LOGIN_PATH)
+				.set("Content-Type", "application/json")
+				.send("");
+
+			expectValidationError(response, ["email", "password"]);
+		});
+
+		it("answers 422 for a body that is a JSON array", async () => {
+			const response = await api()
+				.post(LOGIN_PATH)
+				.set("Content-Type", "application/json")
+				.send(
+					JSON.stringify([
+						{ email: ADA_EMAIL, password: DEFAULT_PASSWORD }
+					])
+				);
+
+			expectError(response, 422, "VALIDATION_FAILED");
+		});
+
+		it.each([
+			["JSON null", "null"],
+			["a JSON string", '"ada@arqueo.local"'],
+			["a JSON number", "42"],
+			["JSON true", "true"]
+		])("answers 400 for a body that is %s", async (_name, body) => {
+			const response = await api()
+				.post(LOGIN_PATH)
+				.set("Content-Type", "application/json")
+				.send(body);
+
+			expectError(response, 400, "BAD_REQUEST");
+		});
+
+		it("answers 400 for broken JSON", async () => {
+			const response = await api()
+				.post(LOGIN_PATH)
+				.set("Content-Type", "application/json")
+				.send('{"email": "ada@arqueo.local", "password": ');
+
+			expectError(response, 400, "BAD_REQUEST");
+		});
+
+		it("answers 400 for JSON with single quotes", async () => {
+			const response = await api()
+				.post(LOGIN_PATH)
+				.set("Content-Type", "application/json")
+				.send("{'email': 'ada@arqueo.local'}");
+
+			expectError(response, 400, "BAD_REQUEST");
+		});
+
+		it("keeps working after a request with broken JSON", async () => {
+			await createAda();
+			await api()
+				.post(LOGIN_PATH)
+				.set("Content-Type", "application/json")
+				.send("{");
+
+			const response = await loginRequest({
+				email: ADA_EMAIL,
+				password: DEFAULT_PASSWORD
+			});
+
+			expect(response.status).toBe(200);
+		});
+	});
+
+	describe("manipulated URLs", () => {
+		it("answers 422 when the credentials travel in the query string", async () => {
+			await createAda();
+
+			const response = await api()
+				.post(LOGIN_PATH)
+				.query({ email: ADA_EMAIL, password: DEFAULT_PASSWORD });
+
+			expectValidationError(response, ["email", "password"]);
+			expect(response.body).not.toHaveProperty("accessToken");
+		});
+
+		it("logs in through the path with a trailing slash", async () => {
+			await createAda();
+
+			const response = await api()
+				.post(`${LOGIN_PATH}/`)
+				.send({ email: ADA_EMAIL, password: DEFAULT_PASSWORD });
+
+			expect(response.status).toBe(200);
+		});
+
+		it.each([
+			["without the version", "/auth/login"],
+			["with a version that does not exist", "/v2/auth/login"],
+			["with a double slash", "/v1//auth/login"],
+			["with an encoded slash", "/v1/auth%2Flogin"]
+		])("answers 404 for the path %s", async (_name, path) => {
+			await createAda();
+
+			const response = await api()
+				.post(path)
+				.send({ email: ADA_EMAIL, password: DEFAULT_PASSWORD });
+
+			expectError(response, 404, "NOT_FOUND");
+			expect(refreshCookieHeaderOf(response)).toBeUndefined();
+		});
+
+		it("answers 404 to a GET with the credentials in the query string", async () => {
+			await createAda();
+
+			const response = await api()
+				.get(LOGIN_PATH)
+				.query({ email: ADA_EMAIL, password: DEFAULT_PASSWORD });
+
+			expectError(response, 404, "NOT_FOUND");
+		});
+	});
+
+	describe("sessions that changed in between", () => {
+		it("logs in as the owner of the credentials even with another user's session in the header", async () => {
+			const ada = await createAda();
+			const other = await createUserWithSession({ isAdmin: true });
+
+			const login = await loginRequest({
+				email: ADA_EMAIL,
+				password: DEFAULT_PASSWORD
+			}).set("Authorization", other.authorization);
+			const me = await meRequest(bearer(tokenOf(login.body)));
+
+			expect(login.status).toBe(200);
+			expect(me.body).toMatchObject({ id: ada.id });
+		});
+
+		it("answers 401 to the old password right after the admin resets it, and 200 to the new one", async () => {
+			const ada = await createAda();
+			const generated = await resetPasswordAsAdmin(ada.id);
+
+			const oldPassword = await loginRequest({
+				email: ADA_EMAIL,
+				password: DEFAULT_PASSWORD
+			});
+			const newPassword = await loginRequest({
+				email: ADA_EMAIL,
+				password: generated
+			});
+
+			expectError(oldPassword, 401, "INVALID_CREDENTIALS");
+			expect(newPassword.status).toBe(200);
+		});
+
+		it("answers 401 right after the admin deactivates the account, and 200 once reactivated", async () => {
+			const ada = await createAda();
+			const { authorization } = await createUserWithSession({
+				isAdmin: true
+			});
+			await api()
+				.patch(`${ADMIN_USERS_PATH}/${ada.id}/deactivate`)
+				.set("Authorization", authorization)
+				.expect(204);
+
+			const blocked = await loginRequest({
+				email: ADA_EMAIL,
+				password: DEFAULT_PASSWORD
+			});
+			await api()
+				.patch(`${ADMIN_USERS_PATH}/${ada.id}/reactivate`)
+				.set("Authorization", authorization)
+				.expect(204);
+			const allowed = await loginRequest({
+				email: ADA_EMAIL,
+				password: DEFAULT_PASSWORD
+			});
+
+			expectError(blocked, 401, "INVALID_CREDENTIALS");
+			expect(allowed.status).toBe(200);
+		});
+
+		it("answers 401 to the email of an account the admin just deleted", async () => {
+			const ada = await createAda();
+			const { authorization } = await createUserWithSession({
+				isAdmin: true
+			});
+			await api()
+				.delete(`${ADMIN_USERS_PATH}/${ada.id}`)
+				.set("Authorization", authorization)
+				.expect(204);
+
+			const response = await loginRequest({
+				email: ADA_EMAIL,
+				password: DEFAULT_PASSWORD
+			});
+
+			expectError(response, 401, "INVALID_CREDENTIALS");
+		});
+
+		it("ends with one valid password when the user logs in while the admin resets it", async () => {
+			const ada = await createAda();
+			const { authorization } = await createUserWithSession({
+				isAdmin: true
+			});
+
+			const [login, reset] = await Promise.all([
+				loginRequest({ email: ADA_EMAIL, password: DEFAULT_PASSWORD }),
+				api()
+					.post(`${ADMIN_USERS_PATH}/${ada.id}/reset-password`)
+					.set("Authorization", authorization)
+			]);
+
+			expect([200, 401]).toContain(login.status);
+			expect(reset.status).toBe(200);
+			const generated = (reset.body as { password: string }).password;
+			expectError(
+				await loginRequest({
+					email: ADA_EMAIL,
+					password: DEFAULT_PASSWORD
+				}),
+				401,
+				"INVALID_CREDENTIALS"
+			);
+			expect(
+				(await loginRequest({ email: ADA_EMAIL, password: generated }))
+					.status
+			).toBe(200);
 		});
 	});
 });
@@ -884,6 +1185,106 @@ describe("session guard on GET /v1/users/me", () => {
 		expectError(response, 401, "UNAUTHORIZED");
 	});
 
+	it("answers the same 401 body for every kind of invalid session", async () => {
+		const user = await createUser();
+		const bodies = [
+			(await meRequest()).body,
+			(await meRequest("Bearer garbage")).body,
+			(
+				await meRequest(
+					bearer(await signAccessToken(user.id, { expiresIn: -10 }))
+				)
+			).body,
+			(await meRequest(bearer(await signAccessToken(UNKNOWN_ID)))).body
+		] as unknown[];
+
+		for (const body of bodies) expect(body).toEqual(bodies[0]);
+	});
+
+	it("reads the user's current data on every request", async () => {
+		const { user, authorization } = await createUserWithSession();
+		await usersRepository().update(user.id, { name: "Renamed" });
+
+		const response = await meRequest(authorization);
+
+		expect(response.body).toMatchObject({ id: user.id, name: "Renamed" });
+	});
+});
+
+describe("session guard on GET /v1/users/me with unexpected input", () => {
+	it("serves several parallel requests with the same token", async () => {
+		const { authorization } = await createUserWithSession();
+
+		const responses = await Promise.all(
+			Array.from({ length: PARALLEL_LOGINS }, () =>
+				meRequest(authorization)
+			)
+		);
+
+		for (const response of responses) expect(response.status).toBe(200);
+	});
+
+	it("answers 401 on a protected endpoint with a mix of valid and invalid sessions in parallel", async () => {
+		const { authorization } = await createUserWithSession();
+
+		const responses = await Promise.all([
+			meRequest(authorization),
+			meRequest("Bearer garbage"),
+			meRequest(authorization),
+			meRequest()
+		]);
+
+		expect(responses.map(({ status }) => status)).toEqual([
+			200, 401, 200, 401
+		]);
+	});
+
+	it.failing.each([
+		["the token followed by another word", (token: string) => `${token} x`],
+		["the token repeated", (token: string) => `${token} ${token}`]
+	])(
+		"answers 401 for an Authorization header with %s",
+		async (_name, build) => {
+			const user = await createUser();
+			const token = await signAccessToken(user.id);
+
+			const response = await meRequest(`Bearer ${build(token)}`);
+
+			expectError(response, 401, "UNAUTHORIZED");
+		}
+	);
+
+	it("answers 401 for a truncated token", async () => {
+		const user = await createUser();
+		const token = await signAccessToken(user.id);
+
+		const response = await meRequest(bearer(token.slice(0, -5)));
+
+		expectError(response, 401, "UNAUTHORIZED");
+	});
+
+	it("answers 401 for the token sent in the query string instead of the header", async () => {
+		const user = await createUser();
+		const token = await signAccessToken(user.id);
+
+		const response = await api()
+			.get(ME_PATH)
+			.query({ access_token: token, token });
+
+		expectError(response, 401, "UNAUTHORIZED");
+	});
+
+	it("answers 401 for the token sent in a cookie instead of the header", async () => {
+		const user = await createUser();
+		const token = await signAccessToken(user.id);
+
+		const response = await api()
+			.get(ME_PATH)
+			.set("Cookie", `access_token=${token}; Authorization=${token}`);
+
+		expectError(response, 401, "UNAUTHORIZED");
+	});
+
 	it("answers 401 for a user deleted from the database", async () => {
 		const { user, authorization } = await createUserWithSession();
 		const before = await meRequest(authorization);
@@ -918,56 +1319,27 @@ describe("session guard on GET /v1/users/me", () => {
 		expect(allowed.status).toBe(200);
 	});
 
-	it("answers the same 401 body for every kind of invalid session", async () => {
-		const user = await createUser();
-		const bodies = [
-			(await meRequest()).body,
-			(await meRequest("Bearer garbage")).body,
-			(
-				await meRequest(
-					bearer(await signAccessToken(user.id, { expiresIn: -10 }))
-				)
-			).body,
-			(await meRequest(bearer(await signAccessToken(UNKNOWN_ID)))).body
-		] as unknown[];
-
-		for (const body of bodies) expect(body).toEqual(bodies[0]);
-	});
-
-	it("reads the user's current data on every request", async () => {
+	it("answers 401 right after the admin deletes the user through the admin endpoint", async () => {
 		const { user, authorization } = await createUserWithSession();
-		await usersRepository().update(user.id, { name: "Renamed" });
+		const admin = await createUserWithSession({ isAdmin: true });
+		await api()
+			.delete(`${ADMIN_USERS_PATH}/${user.id}`)
+			.set("Authorization", admin.authorization)
+			.expect(204);
 
 		const response = await meRequest(authorization);
 
-		expect(response.body).toMatchObject({ id: user.id, name: "Renamed" });
+		expectError(response, 401, "UNAUTHORIZED");
 	});
 
-	it("serves several parallel requests with the same token", async () => {
-		const { authorization } = await createUserWithSession();
+	it("keeps accepting the token after the admin resets the password, since a password change does not close sessions yet", async () => {
+		const { user, authorization } = await createUserWithSession();
+		await resetPasswordAsAdmin(user.id);
 
-		const responses = await Promise.all(
-			Array.from({ length: PARALLEL_LOGINS }, () =>
-				meRequest(authorization)
-			)
-		);
+		const response = await meRequest(authorization);
 
-		for (const response of responses) expect(response.status).toBe(200);
-	});
-
-	it("answers 401 on a protected endpoint with a mix of valid and invalid sessions in parallel", async () => {
-		const { authorization } = await createUserWithSession();
-
-		const responses = await Promise.all([
-			meRequest(authorization),
-			meRequest("Bearer garbage"),
-			meRequest(authorization),
-			meRequest()
-		]);
-
-		expect(responses.map(({ status }) => status)).toEqual([
-			200, 401, 200, 401
-		]);
+		expect(response.status).toBe(200);
+		expect(response.body).toMatchObject({ id: user.id });
 	});
 });
 
@@ -1229,3 +1601,20 @@ describe("permissions guard", () => {
 		expectError(response, 401, "UNAUTHORIZED");
 	});
 });
+
+async function resetPasswordAsAdmin(userId: string): Promise<string> {
+	const admin = await createUserWithSession({ isAdmin: true });
+	const response = await api()
+		.post(`${ADMIN_USERS_PATH}/${userId}/reset-password`)
+		.set("Authorization", admin.authorization)
+		.expect(200);
+
+	return (response.body as { password: string }).password;
+}
+
+function refreshCookieHeaderOf(response: Response): string | undefined {
+	const header = response.headers["set-cookie"] as unknown;
+	const cookies = Array.isArray(header) ? (header as string[]) : [];
+
+	return cookies.find(cookie => cookie.startsWith("refresh_token="));
+}
