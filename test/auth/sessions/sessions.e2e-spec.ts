@@ -22,13 +22,25 @@ const LOGIN_PATH = "/v1/auth/login";
 const REFRESH_PATH = "/v1/auth/refresh";
 const LOGOUT_PATH = "/v1/auth/logout";
 const ME_PATH = "/v1/users/me";
+const PASSWORD_PATH = "/v1/users/me/password";
+const ADMIN_USERS_PATH = "/v1/admin/users";
 const REFRESH_COOKIE = "refresh_token";
 const COOKIE_PATH = "/v1/auth";
 const REFRESH_TOKEN_LIFETIME_MS = 7 * 86_400_000;
 const COOKIE_DATE_PRECISION_MS = 1_000;
 const PARALLEL_REFRESHES = 6;
+const PARALLEL_LOGINS = 3;
 const EPOCH = new Date(0);
 const ADA_EMAIL = "ada@arqueo.local";
+
+const MANIPULATED_REFRESH_TOKENS: [string, string][] = [
+	["a short garbage value", "abc"],
+	["a huge value", "a".repeat(4_000)],
+	["the word null", "null"],
+	["a JSON cookie", 'j:{"token":"abc"}'],
+	["a malformed percent encoding", "%E0%A4%A"],
+	["SQL", "' OR 1=1 --"]
+];
 
 interface Cookie {
 	value: string;
@@ -126,6 +138,60 @@ describe("POST /v1/auth/login", () => {
 		const refresh = await refreshRequest(refreshCookieOf(response)?.value);
 
 		expect(refresh.status).toBe(200);
+	});
+});
+
+describe("POST /v1/auth/login with unexpected input", () => {
+	it("opens one session per click when the login button is double clicked", async () => {
+		const ada = await createAda();
+
+		const responses = await Promise.all(
+			Array.from({ length: PARALLEL_LOGINS }, () => login())
+		);
+		const tokens = responses.map(
+			response => refreshCookieOf(response)?.value ?? ""
+		);
+
+		for (const response of responses) expect(response.status).toBe(200);
+		expect(new Set(tokens).size).toBe(PARALLEL_LOGINS);
+		expect(await refreshTokensOf(ada.id)).toHaveLength(PARALLEL_LOGINS);
+		for (const token of tokens)
+			expect((await refreshRequest(token)).status).toBe(200);
+	});
+
+	it("stores no session when a wrong password is double clicked", async () => {
+		await createAda();
+
+		const responses = await Promise.all(
+			[1, 2].map(() =>
+				api()
+					.post(LOGIN_PATH)
+					.send({ email: ADA_EMAIL, password: "Wrong1234" })
+			)
+		);
+
+		for (const response of responses) {
+			expectError(response, 401, "INVALID_CREDENTIALS");
+			expect(refreshCookieOf(response)).toBeUndefined();
+		}
+		expect(await refreshTokens().count()).toBe(0);
+	});
+
+	it("opens a new session even when the browser still sends the cookie of another one", async () => {
+		const ada = await createAda();
+		const { token, refreshToken } = await createRefreshToken(ada.id);
+
+		const response = await login().set(
+			"Cookie",
+			`${REFRESH_COOKIE}=${token}`
+		);
+
+		expect(response.status).toBe(200);
+		expect(refreshCookieOf(response)?.value).not.toBe(token);
+		expect(await refreshTokensOf(ada.id)).toHaveLength(2);
+		expect(
+			await refreshTokens().findOneByOrFail({ id: refreshToken.id })
+		).toMatchObject({ rotatedAt: null });
 	});
 });
 
@@ -322,7 +388,63 @@ describe("POST /v1/auth/refresh", () => {
 			expect(await refreshTokensOf(bystander.id)).toHaveLength(1);
 			expect((await refreshRequest(theirs.token)).status).toBe(200);
 		});
+	});
 
+	describe("invalid token", () => {
+		it("answers 401 and clears the cookie without a cookie", async () => {
+			const response = await api().post(REFRESH_PATH);
+
+			expectError(response, 401, "INVALID_REFRESH_TOKEN");
+			expectClearedCookie(response);
+		});
+
+		it.each([
+			["an empty cookie", ""],
+			["a token that was never issued", generateRefreshToken()]
+		])("answers 401 and clears the cookie with %s", async (_, value) => {
+			const user = await createUser();
+			await createRefreshToken(user.id);
+
+			const response = await api()
+				.post(REFRESH_PATH)
+				.set("Cookie", `${REFRESH_COOKIE}=${value}`);
+
+			expectError(response, 401, "INVALID_REFRESH_TOKEN");
+			expectClearedCookie(response);
+			expect(await refreshTokensOf(user.id)).toHaveLength(1);
+		});
+
+		it("answers 401 and clears the cookie with an expired token", async () => {
+			const user = await createUser();
+			const { token } = await createRefreshToken(user.id, {
+				expiresAt: new Date(Date.now() - 1_000)
+			});
+
+			const response = await refreshRequest(token);
+
+			expectError(response, 401, "INVALID_REFRESH_TOKEN");
+			expectClearedCookie(response);
+			expect(await refreshTokensOf(user.id)).toHaveLength(1);
+		});
+
+		it("answers 401 to an expired token that was already rotated, without closing the other sessions", async () => {
+			const user = await createUser();
+			const { token } = await createRefreshToken(user.id, {
+				expiresAt: new Date(Date.now() - 1_000),
+				rotatedAt: new Date(Date.now() - 60_000)
+			});
+			const other = await createRefreshToken(user.id);
+
+			const response = await refreshRequest(token);
+
+			expectError(response, 401, "INVALID_REFRESH_TOKEN");
+			expect((await refreshRequest(other.token)).status).toBe(200);
+		});
+	});
+});
+
+describe("POST /v1/auth/refresh with unexpected input", () => {
+	describe("several tabs and double clicks", () => {
 		it("lets only one of several simultaneous refreshes with the same token rotate it", async () => {
 			const user = await createUser();
 			const { token } = await createRefreshToken(user.id);
@@ -359,38 +481,115 @@ describe("POST /v1/auth/refresh", () => {
 
 			expect(next.status).toBe(200);
 		});
+		it("answers 409 to a tab two rotations behind inside the grace window, without closing sessions", async () => {
+			const user = await createUser();
+			const { token } = await createRefreshToken(user.id);
+			const first = await refreshRequest(token);
+			const second = await refreshRequest(refreshCookieOf(first)?.value);
+
+			const behind = await refreshRequest(token);
+
+			expectError(behind, 409, "REFRESH_TOKEN_ALREADY_ROTATED");
+			expect(behind.headers["set-cookie"]).toBeUndefined();
+			expect(await refreshTokensOf(user.id)).toHaveLength(3);
+			expect(
+				(await refreshRequest(refreshCookieOf(second)?.value)).status
+			).toBe(200);
+		});
+
+		it("rotates both sessions when two devices of the same user refresh at once", async () => {
+			const user = await createUser();
+			const laptop = await createRefreshToken(user.id);
+			const phone = await createRefreshToken(user.id);
+
+			const responses = await Promise.all([
+				refreshRequest(laptop.token),
+				refreshRequest(phone.token)
+			]);
+
+			expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+			const stored = await refreshTokensOf(user.id);
+			expect(stored).toHaveLength(4);
+			expect(stored.filter(({ rotatedAt }) => !rotatedAt)).toHaveLength(
+				2
+			);
+		});
+
+		it("never revives the session when one tab logs out while another refreshes it", async () => {
+			const user = await createUser();
+			const { token } = await createRefreshToken(user.id);
+			const otherDevice = await createRefreshToken(user.id);
+
+			const [refresh, logout] = await Promise.all([
+				refreshRequest(token),
+				logoutRequest(token)
+			]);
+
+			expect(logout.status).toBe(204);
+			expect([200, 401]).toContain(refresh.status);
+			if (refresh.status === 401)
+				expectError(refresh, 401, "INVALID_REFRESH_TOKEN");
+			expectError(
+				await refreshRequest(token),
+				401,
+				"INVALID_REFRESH_TOKEN"
+			);
+			expect((await refreshRequest(otherDevice.token)).status).toBe(200);
+		});
+
+		it("leaves no usable session when the admin deactivates the user during a refresh", async () => {
+			const admin = await createUser({ isAdmin: true });
+			const user = await createUser();
+			const { token } = await createRefreshToken(user.id);
+
+			const [refresh, deactivate] = await Promise.all([
+				refreshRequest(token),
+				api()
+					.patch(`${ADMIN_USERS_PATH}/${user.id}/deactivate`)
+					.set(
+						"Authorization",
+						bearer(await signAccessToken(admin.id))
+					)
+			]);
+
+			expect(deactivate.status).toBe(204);
+			expect([200, 401]).toContain(refresh.status);
+			const latest =
+				refresh.status === 200
+					? refreshCookieOf(refresh)?.value
+					: token;
+			expectError(
+				await refreshRequest(latest),
+				401,
+				"INVALID_REFRESH_TOKEN"
+			);
+			if (refresh.status === 200)
+				expectError(
+					await api()
+						.get(ME_PATH)
+						.set("Authorization", bearer(accessTokenOf(refresh))),
+					401,
+					"UNAUTHORIZED"
+				);
+		});
 	});
 
-	describe("invalid token", () => {
-		it("answers 401 and clears the cookie without a cookie", async () => {
-			const response = await api().post(REFRESH_PATH);
+	describe("manipulated cookies and requests", () => {
+		it.each(MANIPULATED_REFRESH_TOKENS)(
+			"answers 401 and clears the cookie with %s",
+			async (_, value) => {
+				const user = await createUser();
+				await createRefreshToken(user.id);
 
-			expectError(response, 401, "INVALID_REFRESH_TOKEN");
-			expectClearedCookie(response);
-		});
+				const response = await api()
+					.post(REFRESH_PATH)
+					.set("Cookie", `${REFRESH_COOKIE}=${value}`);
 
-		it.each([
-			["an empty cookie", ""],
-			["a token that was never issued", generateRefreshToken()],
-			["a short garbage value", "abc"],
-			["a huge value", "a".repeat(4_000)],
-			["the word null", "null"],
-			["a JSON cookie", 'j:{"token":"abc"}'],
-			["a malformed percent encoding", "%E0%A4%A"],
-			["SQL", "' OR 1=1 --"]
-		])("answers 401 and clears the cookie with %s", async (_, value) => {
-			const user = await createUser();
-			await createRefreshToken(user.id);
-
-			const response = await api()
-				.post(REFRESH_PATH)
-				.set("Cookie", `${REFRESH_COOKIE}=${value}`);
-
-			expectError(response, 401, "INVALID_REFRESH_TOKEN");
-			expectClearedCookie(response);
-			expect(await refreshTokensOf(user.id)).toHaveLength(1);
-		});
-
+				expectError(response, 401, "INVALID_REFRESH_TOKEN");
+				expectClearedCookie(response);
+				expect(await refreshTokensOf(user.id)).toHaveLength(1);
+			}
+		);
 		it("answers 401 to a token with one character changed, without touching the real session", async () => {
 			const user = await createUser();
 			const { token, refreshToken } = await createRefreshToken(user.id);
@@ -438,32 +637,107 @@ describe("POST /v1/auth/refresh", () => {
 			expectError(otherCookie, 401, "INVALID_REFRESH_TOKEN");
 			expectError(header, 401, "INVALID_REFRESH_TOKEN");
 		});
-
-		it("answers 401 and clears the cookie with an expired token", async () => {
+		it("accepts the token wrapped in double quotes, as cookies allow", async () => {
 			const user = await createUser();
-			const { token } = await createRefreshToken(user.id, {
-				expiresAt: new Date(Date.now() - 1_000)
-			});
+			const { token, refreshToken } = await createRefreshToken(user.id);
 
-			const response = await refreshRequest(token);
+			const response = await api()
+				.post(REFRESH_PATH)
+				.set("Cookie", `${REFRESH_COOKIE}="${token}"`);
 
-			expectError(response, 401, "INVALID_REFRESH_TOKEN");
-			expectClearedCookie(response);
-			expect(await refreshTokensOf(user.id)).toHaveLength(1);
+			expect(response.status).toBe(200);
+			expect(
+				(await refreshTokens().findOneByOrFail({ id: refreshToken.id }))
+					.rotatedAt
+			).not.toBeNull();
 		});
 
-		it("answers 401 to an expired token that was already rotated, without closing the other sessions", async () => {
+		it("answers 401 to the token in upper case, without touching the real session", async () => {
 			const user = await createUser();
-			const { token } = await createRefreshToken(user.id, {
-				expiresAt: new Date(Date.now() - 1_000),
-				rotatedAt: new Date(Date.now() - 60_000)
-			});
-			const other = await createRefreshToken(user.id);
+			const { token, refreshToken } = await createRefreshToken(user.id);
 
-			const response = await refreshRequest(token);
+			const response = await refreshRequest(token.toUpperCase());
 
 			expectError(response, 401, "INVALID_REFRESH_TOKEN");
-			expect((await refreshRequest(other.token)).status).toBe(200);
+			expect(
+				await refreshTokens().findOneByOrFail({ id: refreshToken.id })
+			).toMatchObject({ rotatedAt: null });
+		});
+
+		it("answers 401 to the token in a cookie whose name changes case", async () => {
+			const user = await createUser();
+			const { token, refreshToken } = await createRefreshToken(user.id);
+
+			const response = await api()
+				.post(REFRESH_PATH)
+				.set("Cookie", `Refresh_Token=${token}`);
+
+			expectError(response, 401, "INVALID_REFRESH_TOKEN");
+			expect(
+				await refreshTokens().findOneByOrFail({ id: refreshToken.id })
+			).toMatchObject({ rotatedAt: null });
+		});
+
+		it("answers 401 to the token sent in the body or in the query string", async () => {
+			const user = await createUser();
+			const { token, refreshToken } = await createRefreshToken(user.id);
+
+			const inBody = await api()
+				.post(REFRESH_PATH)
+				.send({ refresh_token: token, refreshToken: token });
+			const inQuery = await api()
+				.post(REFRESH_PATH)
+				.query({ refresh_token: token });
+
+			expectError(inBody, 401, "INVALID_REFRESH_TOKEN");
+			expectClearedCookie(inBody);
+			expectError(inQuery, 401, "INVALID_REFRESH_TOKEN");
+			expect(
+				await refreshTokens().findOneByOrFail({ id: refreshToken.id })
+			).toMatchObject({ rotatedAt: null });
+		});
+
+		it("answers 400 to broken JSON in the body without rotating the token or touching the cookie", async () => {
+			const user = await createUser();
+			const { token, refreshToken } = await createRefreshToken(user.id);
+
+			const response = await refreshRequest(token)
+				.set("Content-Type", "application/json")
+				.send("{");
+
+			expectError(response, 400, "BAD_REQUEST");
+			expect(response.headers["set-cookie"]).toBeUndefined();
+			expect(
+				await refreshTokens().findOneByOrFail({ id: refreshToken.id })
+			).toMatchObject({ rotatedAt: null });
+		});
+
+		it("answers 415 to a plain text body without rotating the token", async () => {
+			const user = await createUser();
+			const { token, refreshToken } = await createRefreshToken(user.id);
+
+			const response = await refreshRequest(token)
+				.set("Content-Type", "text/plain")
+				.send(token);
+
+			expectError(response, 415, "UNSUPPORTED_MEDIA_TYPE");
+			expect(
+				await refreshTokens().findOneByOrFail({ id: refreshToken.id })
+			).toMatchObject({ rotatedAt: null });
+		});
+
+		it("answers 404 to a GET without rotating the token", async () => {
+			const user = await createUser();
+			const { token, refreshToken } = await createRefreshToken(user.id);
+
+			const response = await api()
+				.get(REFRESH_PATH)
+				.set("Cookie", `${REFRESH_COOKIE}=${token}`);
+
+			expectError(response, 404, "NOT_FOUND");
+			expect(
+				await refreshTokens().findOneByOrFail({ id: refreshToken.id })
+			).toMatchObject({ rotatedAt: null });
 		});
 	});
 
@@ -519,6 +793,93 @@ describe("POST /v1/auth/refresh", () => {
 
 			expectError(response, 401, "INVALID_REFRESH_TOKEN");
 			expect(await refreshTokensOf(user.id)).toHaveLength(1);
+		});
+
+		it("answers 401 and deletes the sessions of a user the admin deletes through the admin endpoint", async () => {
+			const admin = await createUser({ isAdmin: true });
+			const user = await createUser();
+			const { token } = await createRefreshToken(user.id);
+			await api()
+				.delete(`${ADMIN_USERS_PATH}/${user.id}`)
+				.set("Authorization", bearer(await signAccessToken(admin.id)))
+				.expect(204);
+
+			const response = await refreshRequest(token);
+
+			expectError(response, 401, "INVALID_REFRESH_TOKEN");
+			expectClearedCookie(response);
+			expect(await refreshTokensOf(user.id)).toHaveLength(0);
+		});
+
+		it("refreshes again once the admin reactivates the user through the admin endpoint", async () => {
+			const admin = await createUser({ isAdmin: true });
+			const user = await createUser();
+			const { token } = await createRefreshToken(user.id);
+			const authorization = bearer(await signAccessToken(admin.id));
+			await api()
+				.patch(`${ADMIN_USERS_PATH}/${user.id}/deactivate`)
+				.set("Authorization", authorization)
+				.expect(204);
+			const blocked = await refreshRequest(token);
+			await api()
+				.patch(`${ADMIN_USERS_PATH}/${user.id}/reactivate`)
+				.set("Authorization", authorization)
+				.expect(204);
+
+			const response = await refreshRequest(token);
+
+			expectError(blocked, 401, "INVALID_REFRESH_TOKEN");
+			expect(response.status).toBe(200);
+		});
+
+		it("refreshes an admin whose role was removed, but the new access token no longer opens the admin endpoints", async () => {
+			const otherAdmin = await createUser({ isAdmin: true });
+			const user = await createUser({ isAdmin: true });
+			const { token } = await createRefreshToken(user.id);
+			await api()
+				.patch(`${ADMIN_USERS_PATH}/${user.id}`)
+				.set(
+					"Authorization",
+					bearer(await signAccessToken(otherAdmin.id))
+				)
+				.send({ isAdmin: false })
+				.expect(200);
+
+			const response = await refreshRequest(token);
+			const admin = await api()
+				.get(ADMIN_USERS_PATH)
+				.set("Authorization", bearer(accessTokenOf(response)));
+
+			expect(response.status).toBe(200);
+			expectError(admin, 403, "FORBIDDEN");
+		});
+
+		it("keeps refreshing after the user changes the password, since a password change does not close sessions yet", async () => {
+			const user = await createUser();
+			const { token } = await createRefreshToken(user.id);
+			await api()
+				.patch(PASSWORD_PATH)
+				.set("Authorization", bearer(await signAccessToken(user.id)))
+				.send({ password: "Arriendo475000" })
+				.expect(204);
+
+			const response = await refreshRequest(token);
+
+			expect(response.status).toBe(200);
+		});
+
+		it("keeps refreshing after the admin resets the password, since a password change does not close sessions yet", async () => {
+			const admin = await createUser({ isAdmin: true });
+			const user = await createUser();
+			const { token } = await createRefreshToken(user.id);
+			await api()
+				.post(`${ADMIN_USERS_PATH}/${user.id}/reset-password`)
+				.set("Authorization", bearer(await signAccessToken(admin.id)))
+				.expect(200);
+
+			const response = await refreshRequest(token);
+
+			expect(response.status).toBe(200);
 		});
 	});
 });
@@ -577,6 +938,21 @@ describe("POST /v1/auth/logout", () => {
 		expect(await refreshTokensOf(user.id)).toHaveLength(1);
 	});
 
+	it("deletes an already rotated token without closing its replacement", async () => {
+		const user = await createUser();
+		const { token } = await createRefreshToken(user.id);
+		const refresh = await refreshRequest(token);
+
+		await logoutRequest(token);
+
+		expect(await refreshTokensOf(user.id)).toHaveLength(1);
+		expect(
+			(await refreshRequest(refreshCookieOf(refresh)?.value)).status
+		).toBe(200);
+	});
+});
+
+describe("POST /v1/auth/logout with unexpected input", () => {
 	it("answers 204 to a second logout with the same token", async () => {
 		const user = await createUser();
 		const { token } = await createRefreshToken(user.id);
@@ -613,17 +989,104 @@ describe("POST /v1/auth/logout", () => {
 		expect(await refreshTokensOf(user.id)).toHaveLength(0);
 	});
 
-	it("deletes an already rotated token without closing its replacement", async () => {
+	it("answers 204 for a user the admin already deleted", async () => {
 		const user = await createUser();
 		const { token } = await createRefreshToken(user.id);
-		const refresh = await refreshRequest(token);
+		await usersRepository().delete(user.id);
 
-		await logoutRequest(token);
+		const response = await logoutRequest(token);
 
+		expect(response.status).toBe(204);
+		expectClearedCookie(response);
+	});
+
+	it("does not close any session with only an access token in the header", async () => {
+		const user = await createUser();
+		await createRefreshToken(user.id);
+
+		const response = await api()
+			.post(LOGOUT_PATH)
+			.set("Authorization", bearer(await signAccessToken(user.id)));
+
+		expect(response.status).toBe(204);
 		expect(await refreshTokensOf(user.id)).toHaveLength(1);
-		expect(
-			(await refreshRequest(refreshCookieOf(refresh)?.value)).status
-		).toBe(200);
+	});
+
+	it("does not close the session when the token travels in the body instead of the cookie", async () => {
+		const user = await createUser();
+		const { token } = await createRefreshToken(user.id);
+
+		const response = await api()
+			.post(LOGOUT_PATH)
+			.send({ refresh_token: token });
+
+		expect(response.status).toBe(204);
+		expectClearedCookie(response);
+		expect(await refreshTokensOf(user.id)).toHaveLength(1);
+	});
+
+	it.each(MANIPULATED_REFRESH_TOKENS)(
+		"answers 204 with %s, without touching the real sessions",
+		async (_, value) => {
+			const user = await createUser();
+			await createRefreshToken(user.id);
+
+			const response = await api()
+				.post(LOGOUT_PATH)
+				.set("Cookie", `${REFRESH_COOKIE}=${value}`);
+
+			expect(response.status).toBe(204);
+			expectClearedCookie(response);
+			expect(await refreshTokensOf(user.id)).toHaveLength(1);
+		}
+	);
+
+	it("answers 204 to a token with one character changed, without closing the real session", async () => {
+		const user = await createUser();
+		const { token } = await createRefreshToken(user.id);
+
+		const response = await logoutRequest(
+			withDifferentFirstCharacter(token)
+		);
+
+		expect(response.status).toBe(204);
+		expect(await refreshTokensOf(user.id)).toHaveLength(1);
+	});
+
+	it("answers 400 to broken JSON in the body and keeps the session open", async () => {
+		const user = await createUser();
+		const { token } = await createRefreshToken(user.id);
+
+		const response = await logoutRequest(token)
+			.set("Content-Type", "application/json")
+			.send("{");
+
+		expectError(response, 400, "BAD_REQUEST");
+		expect(await refreshTokensOf(user.id)).toHaveLength(1);
+	});
+
+	it("answers 415 to a plain text body and keeps the session open", async () => {
+		const user = await createUser();
+		const { token } = await createRefreshToken(user.id);
+
+		const response = await logoutRequest(token)
+			.set("Content-Type", "text/plain")
+			.send("logout");
+
+		expectError(response, 415, "UNSUPPORTED_MEDIA_TYPE");
+		expect(await refreshTokensOf(user.id)).toHaveLength(1);
+	});
+
+	it("answers 404 to a GET and keeps the session open", async () => {
+		const user = await createUser();
+		const { token } = await createRefreshToken(user.id);
+
+		const response = await api()
+			.get(LOGOUT_PATH)
+			.set("Cookie", `${REFRESH_COOKIE}=${token}`);
+
+		expectError(response, 404, "NOT_FOUND");
+		expect(await refreshTokensOf(user.id)).toHaveLength(1);
 	});
 });
 
