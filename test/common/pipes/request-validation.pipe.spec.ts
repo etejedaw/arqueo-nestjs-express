@@ -1,7 +1,19 @@
 import { ArgumentMetadata, UnprocessableEntityException } from "@nestjs/common";
-import { IsInt, IsNotEmpty, IsString, MaxLength } from "class-validator";
+import {
+	IsInt,
+	IsNotEmpty,
+	IsOptional,
+	IsString,
+	MaxLength
+} from "class-validator";
 
 import { RequestValidationPipe } from "../../../src/common/pipes/request-validation.pipe";
+
+class OptionalNoteDto {
+	@IsString()
+	@IsOptional()
+	readonly title?: string;
+}
 
 class NoteDto {
 	@MaxLength(5)
@@ -20,9 +32,12 @@ function numberArgument(type: ArgumentMetadata["type"]): ArgumentMetadata {
 
 const bodyArgument: ArgumentMetadata = { type: "body", metatype: NoteDto };
 
-async function validationErrorOf(body: object): Promise<unknown> {
+async function validationErrorOf(
+	body: unknown,
+	argument: ArgumentMetadata = bodyArgument
+): Promise<unknown> {
 	const error: unknown = await pipe
-		.transform(body, bodyArgument)
+		.transform(body, argument)
 		.catch((failure: unknown) => failure);
 	expect(error).toBeInstanceOf(UnprocessableEntityException);
 
@@ -70,5 +85,61 @@ describe("RequestValidationPipe", () => {
 				{ field: "isAdmin", messages: ["Este campo no está permitido"] }
 			]
 		});
+	});
+
+	it("reports the required fields of a body that is an empty array", async () => {
+		await expect(validationErrorOf([])).resolves.toMatchObject({
+			details: [
+				{ field: "title", messages: ["Es obligatorio"] },
+				{ field: "pages", messages: ["Debe ser un número entero"] }
+			]
+		});
+	});
+
+	it("rejects an array body even when every field of the DTO is optional", async () => {
+		await expect(
+			validationErrorOf([], { type: "body", metatype: OptionalNoteDto })
+		).resolves.toEqual({
+			code: "VALIDATION_FAILED",
+			message: "Revisa los datos ingresados",
+			details: []
+		});
+	});
+
+	it.each(["__proto__", "constructor", "prototype"])(
+		"rejects the %s key like any field the DTO does not declare",
+		async key => {
+			const body: unknown = JSON.parse(
+				`{"title":"Hola","pages":3,"${key}":{"isAdmin":true}}`
+			);
+
+			await expect(validationErrorOf(body)).resolves.toMatchObject({
+				details: [
+					{ field: key, messages: ["Este campo no está permitido"] }
+				]
+			});
+		}
+	);
+
+	it("rejects a text with a NUL character, which the database cannot store", async () => {
+		await expect(
+			validationErrorOf({ title: "Ho\u0000la", pages: 3 })
+		).resolves.toMatchObject({
+			details: [
+				{
+					field: "title",
+					messages: ["Tiene un carácter que no se puede guardar"]
+				}
+			]
+		});
+	});
+
+	it("rejects a NUL character in a query value", async () => {
+		await expect(
+			validationErrorOf(
+				{ search: "a\u0000" },
+				{ type: "query", metatype: Object }
+			)
+		).resolves.toMatchObject({ details: [{ field: "search" }] });
 	});
 });

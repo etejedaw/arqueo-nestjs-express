@@ -1,4 +1,5 @@
 export const VALIDATION_MESSAGES: Partial<Record<string, string>> = {
+	hasNullCharacter: "Tiene un carácter que no se puede guardar",
 	isAlphanumeric: "Solo puede tener letras y números",
 	isBoolean: "Debe ser verdadero o falso",
 	isEmail: "Debe ser un email válido",
