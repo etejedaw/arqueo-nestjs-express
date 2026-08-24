@@ -1696,26 +1696,22 @@ describe("POST /v1/periods/:year/:month/sections with unexpected input", () => {
 			expect(await countOf(Section)).toBe(0);
 		});
 
-		it.failing(
-			"answers 404 and never 500 when the month is deleted while the section is being created",
-			async () => {
-				const { authorization, periodId } = await setupMonth();
+		it("answers 404 and never 500 when the month is deleted while the section is being created", async () => {
+			const { authorization, periodId } = await setupMonth();
 
-				const response = await commitWhileRequestWaits(
-					async runner => {
-						await runner.query(
-							"DELETE FROM periods WHERE id = $1",
-							[periodId]
-						);
-					},
-					() => postSection(authorization, validBody()),
-					'INSERT INTO "sections"%'
-				);
+			const response = await commitWhileRequestWaits(
+				async runner => {
+					await runner.query("DELETE FROM periods WHERE id = $1", [
+						periodId
+					]);
+				},
+				() => postSection(authorization, validBody()),
+				'%FROM "periods"%FOR SHARE%'
+			);
 
-				expectError(response, 404, "PERIOD_NOT_FOUND");
-				expect(await countOf(Section)).toBe(0);
-			}
-		);
+			expectError(response, 404, "PERIOD_NOT_FOUND");
+			expect(await countOf(Section)).toBe(0);
+		});
 	});
 
 	describe("manipulated urls", () => {
@@ -2801,29 +2797,26 @@ describe("DELETE /v1/periods/:year/:month/sections/:id with unexpected input", (
 		expect(await sectionById(section.id)).not.toBeNull();
 	});
 
-	it.failing(
-		"answers 409 and keeps the row when a row is added while the section is being deleted",
-		async () => {
-			const { authorization, periodId } = await setupMonth();
-			const section = await createSection(periodId);
+	it("answers 409 and keeps the row when a row is added while the section is being deleted", async () => {
+		const { authorization, periodId } = await setupMonth();
+		const section = await createSection(periodId);
 
-			const response = await commitWhileRequestWaits(
-				async runner => {
-					await runner.manager.insert(Transaction, {
-						sectionId: section.id,
-						description: "Arriendo",
-						amount: 973_750
-					});
-				},
-				() => deleteSection(authorization, section.id),
-				'DELETE FROM "sections"%'
-			);
+		const response = await commitWhileRequestWaits(
+			async runner => {
+				await runner.manager.insert(Transaction, {
+					sectionId: section.id,
+					description: "Arriendo",
+					amount: 973_750
+				});
+			},
+			() => deleteSection(authorization, section.id),
+			'%FROM "sections"%FOR UPDATE%'
+		);
 
-			expectError(response, 409, "SECTION_NOT_EMPTY");
-			expect(await sectionById(section.id)).not.toBeNull();
-			expect(await transactionsOf(section.id)).toHaveLength(1);
-		}
-	);
+		expectError(response, 409, "SECTION_NOT_EMPTY");
+		expect(await sectionById(section.id)).not.toBeNull();
+		expect(await transactionsOf(section.id)).toHaveLength(1);
+	});
 
 	it("rejects the token of a user deactivated meanwhile and keeps the section", async () => {
 		const { user, authorization, periodId } = await setupMonth();

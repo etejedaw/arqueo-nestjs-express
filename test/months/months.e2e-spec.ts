@@ -972,21 +972,18 @@ describe("POST /v1/periods with unexpected input", () => {
 			expect(await periodsOf(user.id)).toEqual([]);
 		});
 
-		it.failing(
-			"answers 422 for an undeclared __proto__ field, like for any other field the DTO does not declare",
-			async () => {
-				const { user, authorization } = await createUserWithSession();
+		it("answers 422 for an undeclared __proto__ field, like for any other field the DTO does not declare", async () => {
+			const { user, authorization } = await createUserWithSession();
 
-				const response = await api()
-					.post(PERIODS_PATH)
-					.set("Authorization", authorization)
-					.set("Content-Type", "application/json")
-					.send('{"year":2026,"month":9,"__proto__":{"userId":"x"}}');
+			const response = await api()
+				.post(PERIODS_PATH)
+				.set("Authorization", authorization)
+				.set("Content-Type", "application/json")
+				.send('{"year":2026,"month":9,"__proto__":{"userId":"x"}}');
 
-				expectError(response, 422, "VALIDATION_FAILED");
-				expect(await periodsOf(user.id)).toEqual([]);
-			}
-		);
+			expectError(response, 422, "VALIDATION_FAILED");
+			expect(await periodsOf(user.id)).toEqual([]);
+		});
 	});
 
 	describe("manipulated urls", () => {

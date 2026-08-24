@@ -1239,7 +1239,7 @@ describe("session guard on GET /v1/users/me with unexpected input", () => {
 		]);
 	});
 
-	it.failing.each([
+	it.each([
 		["the token followed by another word", (token: string) => `${token} x`],
 		["the token repeated", (token: string) => `${token} ${token}`]
 	])(

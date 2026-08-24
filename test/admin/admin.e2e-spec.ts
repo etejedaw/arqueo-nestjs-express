@@ -505,21 +505,18 @@ describe("POST /v1/admin/users with unexpected input", () => {
 		expect(await usersCount()).toBe(before);
 	});
 
-	it.failing(
-		"responds 422 for a name with a NUL character and creates nothing",
-		async () => {
-			const { authorization } = await adminSession();
-			const before = await usersCount();
+	it("responds 422 for a name with a NUL character and creates nothing", async () => {
+		const { authorization } = await adminSession();
+		const before = await usersCount();
 
-			const response = await postUser(
-				authorization,
-				validBody({ name: "Ada\u0000Lovelace" })
-			);
+		const response = await postUser(
+			authorization,
+			validBody({ name: "Ada\u0000Lovelace" })
+		);
 
-			expectValidationError(response, ["name"]);
-			expect(await usersCount()).toBe(before);
-		}
-	);
+		expectValidationError(response, ["name"]);
+		expect(await usersCount()).toBe(before);
+	});
 
 	it.each(INVALID_EMAILS)("responds 422 for the email %j", async email => {
 		const { authorization } = await adminSession();
@@ -707,7 +704,7 @@ describe("POST /v1/admin/users with unexpected input", () => {
 		}
 	);
 
-	it.failing.each(PROTOTYPE_KEYS)(
+	it.each(PROTOTYPE_KEYS)(
 		"responds 422 for a %s key like any other unknown field",
 		async key => {
 			const { authorization } = await adminSession();
@@ -1437,20 +1434,17 @@ describe("PATCH /v1/admin/users/:id with unexpected input", () => {
 		expectUntouched(target, await storedUser(target.id));
 	});
 
-	it.failing(
-		"responds 422 for a name with a NUL character and keeps the old name",
-		async () => {
-			const { authorization } = await adminSession();
-			const target = await createUser();
+	it("responds 422 for a name with a NUL character and keeps the old name", async () => {
+		const { authorization } = await adminSession();
+		const target = await createUser();
 
-			const response = await patchUser(authorization, target.id, {
-				name: "Ada\u0000Lovelace"
-			});
+		const response = await patchUser(authorization, target.id, {
+			name: "Ada\u0000Lovelace"
+		});
 
-			expectValidationError(response, ["name"]);
-			expectUntouched(target, await storedUser(target.id));
-		}
-	);
+		expectValidationError(response, ["name"]);
+		expectUntouched(target, await storedUser(target.id));
+	});
 
 	it.each(INVALID_EMAILS)("responds 422 for the email %j", async email => {
 		const { authorization } = await adminSession();
@@ -1572,17 +1566,14 @@ describe("PATCH /v1/admin/users/:id with unexpected input", () => {
 		expectUntouched(target, await storedUser(target.id));
 	});
 
-	it.failing(
-		"responds 422 for an empty array body like any body that is not an object",
-		async () => {
-			const { authorization } = await adminSession();
-			const target = await createUser();
+	it("responds 422 for an empty array body like any body that is not an object", async () => {
+		const { authorization } = await adminSession();
+		const target = await createUser();
 
-			const response = await patchUser(authorization, target.id, []);
+		const response = await patchUser(authorization, target.id, []);
 
-			expectError(response, 422, "VALIDATION_FAILED");
-		}
-	);
+		expectError(response, 422, "VALIDATION_FAILED");
+	});
 
 	it.each(PROTOTYPE_KEYS)(
 		"never removes the role of the last admin through a %s key",
@@ -1601,7 +1592,7 @@ describe("PATCH /v1/admin/users/:id with unexpected input", () => {
 		}
 	);
 
-	it.failing.each(PROTOTYPE_KEYS)(
+	it.each(PROTOTYPE_KEYS)(
 		"responds 422 for a %s key like any other unknown field",
 		async key => {
 			const { authorization } = await adminSession();

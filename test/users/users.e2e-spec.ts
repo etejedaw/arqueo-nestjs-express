@@ -782,7 +782,7 @@ describe("PATCH /v1/users/me with unexpected input", () => {
 			expect((await storedUser(user.id)).name).toBe("Original");
 		});
 
-		it.failing("rejects an empty array as the body", async () => {
+		it("rejects an empty array as the body", async () => {
 			const { user, authorization } = await createUserWithSession({
 				name: "Original"
 			});
@@ -839,7 +839,7 @@ describe("PATCH /v1/users/me with unexpected input", () => {
 			}
 		);
 
-		it.failing.each(PROTOTYPE_POLLUTION_BODIES)(
+		it.each(PROTOTYPE_POLLUTION_BODIES)(
 			"rejects %s as a field the profile does not declare",
 			async (_name, body) => {
 				const { authorization } = await createUserWithSession();
@@ -1102,32 +1102,29 @@ describe("PATCH /v1/users/me with unexpected input", () => {
 			expect((await storedUser(user.id)).name).toBe("Ada King");
 		});
 
-		it.failing(
-			"answers 200 or 401, never 404, when the admin deactivates the account while the edit is in flight",
-			async () => {
-				const { user, authorization } = await createUserWithSession({
-					name: "Original"
-				});
+		it("answers 200 or 401, never 404, when the admin deactivates the account while the edit is in flight", async () => {
+			const { user, authorization } = await createUserWithSession({
+				name: "Original"
+			});
 
-				const response = await whileUserRowIsLocked(
-					user.id,
-					() => patchMe(authorization, { name: "Late Name" }),
-					async runner => {
-						await runner.query(
-							"UPDATE users SET deleted_at = now() WHERE id = $1",
-							[user.id]
-						);
-					}
-				);
+			const response = await whileUserRowIsLocked(
+				user.id,
+				() => patchMe(authorization, { name: "Late Name" }),
+				async runner => {
+					await runner.query(
+						"UPDATE users SET deleted_at = now() WHERE id = $1",
+						[user.id]
+					);
+				}
+			);
 
-				expect([200, 401]).toContain(response.status);
-				if (response.status === 401)
-					expectError(response, 401, "UNAUTHORIZED");
-				expect((await storedUser(user.id)).name).toBe(
-					response.status === 200 ? "Late Name" : "Original"
-				);
-			}
-		);
+			expect([200, 401]).toContain(response.status);
+			if (response.status === 401)
+				expectError(response, 401, "UNAUTHORIZED");
+			expect((await storedUser(user.id)).name).toBe(
+				response.status === 200 ? "Late Name" : "Original"
+			);
+		});
 	});
 });
 
