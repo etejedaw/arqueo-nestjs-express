@@ -32,6 +32,7 @@ const PARALLEL_REFRESHES = 6;
 const PARALLEL_LOGINS = 3;
 const EPOCH = new Date(0);
 const ADA_EMAIL = "ada@arqueo.local";
+const JOURNEY_ADMIN_EMAIL = "grace@arqueo.local";
 
 const MANIPULATED_REFRESH_TOKENS: [string, string][] = [
 	["a short garbage value", "abc"],
@@ -1090,6 +1091,83 @@ describe("POST /v1/auth/logout with unexpected input", () => {
 	});
 });
 
+describe("Session journey over HTTP", () => {
+	it("logs in, uses the access token, refreshes with the login cookie, uses the new access token and logs out for good", async () => {
+		await createAda();
+
+		const loggedIn = await login();
+		const profile = await meRequest(accessTokenOf(loggedIn));
+		const refreshed = await refreshRequest(
+			refreshCookieOf(loggedIn)?.value
+		);
+		const refreshedProfile = await meRequest(accessTokenOf(refreshed));
+		const loggedOut = await logoutRequest(
+			refreshCookieOf(refreshed)?.value ?? ""
+		);
+		const afterLogout = await refreshRequest(
+			refreshCookieOf(refreshed)?.value
+		);
+
+		expect(loggedIn.status).toBe(200);
+		expect(profile.status).toBe(200);
+		expect(profile.body).toMatchObject({ email: ADA_EMAIL });
+		expect(refreshed.status).toBe(200);
+		expect(refreshCookieOf(refreshed)?.value).not.toBe(
+			refreshCookieOf(loggedIn)?.value
+		);
+		expect(refreshedProfile.status).toBe(200);
+		expect(refreshedProfile.body).toMatchObject({ email: ADA_EMAIL });
+		expect(loggedOut.status).toBe(204);
+		expectClearedCookie(loggedOut);
+		expectError(afterLogout, 401, "INVALID_REFRESH_TOKEN");
+		expectClearedCookie(afterLogout);
+	});
+
+	it("answers 401 to the refresh of a user the admin deactivates over HTTP", async () => {
+		const ada = await createAda();
+		await createJourneyAdmin();
+		const adminAuthorization = bearer(
+			accessTokenOf(await loginAs(JOURNEY_ADMIN_EMAIL))
+		);
+		const loggedIn = await login();
+
+		const deactivated = await api()
+			.patch(`${ADMIN_USERS_PATH}/${ada.id}/deactivate`)
+			.set("Authorization", adminAuthorization);
+		const response = await refreshRequest(refreshCookieOf(loggedIn)?.value);
+
+		expect(deactivated.status).toBe(204);
+		expectError(response, 401, "INVALID_REFRESH_TOKEN");
+	});
+
+	it("refreshes again with the same cookie once the admin reactivates the user over HTTP before it expires", async () => {
+		const ada = await createAda();
+		await createJourneyAdmin();
+		const adminAuthorization = bearer(
+			accessTokenOf(await loginAs(JOURNEY_ADMIN_EMAIL))
+		);
+		const loggedIn = await login();
+		const token = refreshCookieOf(loggedIn)?.value;
+		await api()
+			.patch(`${ADMIN_USERS_PATH}/${ada.id}/deactivate`)
+			.set("Authorization", adminAuthorization)
+			.expect(204);
+		const blocked = await refreshRequest(token);
+
+		const reactivated = await api()
+			.patch(`${ADMIN_USERS_PATH}/${ada.id}/reactivate`)
+			.set("Authorization", adminAuthorization);
+		const response = await refreshRequest(token);
+		const profile = await meRequest(accessTokenOf(response));
+
+		expectError(blocked, 401, "INVALID_REFRESH_TOKEN");
+		expect(reactivated.status).toBe(204);
+		expect(response.status).toBe(200);
+		expect(profile.status).toBe(200);
+		expect(profile.body).toMatchObject({ email: ADA_EMAIL });
+	});
+});
+
 async function createAda(): Promise<User> {
 	return await createUserWithPassword(DEFAULT_PASSWORD, {
 		name: "Ada Lovelace",
@@ -1206,4 +1284,20 @@ function expectClearedCookie(response: Response): void {
 
 function withDifferentFirstCharacter(text: string): string {
 	return (text.startsWith("A") ? "B" : "A") + text.slice(1);
+}
+
+async function createJourneyAdmin(): Promise<User> {
+	return await createUserWithPassword(DEFAULT_PASSWORD, {
+		name: "Grace Hopper",
+		email: JOURNEY_ADMIN_EMAIL,
+		isAdmin: true
+	});
+}
+
+function loginAs(email: string): Test {
+	return api().post(LOGIN_PATH).send({ email, password: DEFAULT_PASSWORD });
+}
+
+function meRequest(accessToken: string): Test {
+	return api().get(ME_PATH).set("Authorization", bearer(accessToken));
 }
