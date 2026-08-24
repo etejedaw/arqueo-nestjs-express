@@ -60,10 +60,10 @@ export class SectionsController {
 		@Param("month", ParseIntPipe) month: number,
 		@Body() createSectionDto: CreateSectionDto
 	): Promise<Section> {
-		const period = await this.periodsService.findOne(user.id, year, month);
 		return await this.sectionsService.create(
 			user.id,
-			period.id,
+			year,
+			month,
 			createSectionDto
 		);
 	}

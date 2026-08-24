@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, QueryDeepPartialEntity, Repository } from "typeorm";
 
+import { PeriodsService } from "../periods/periods.service";
 import { CreateSectionDto } from "./dto/create-section.dto";
 import { UpdateSectionDto } from "./dto/update-section.dto";
 import { Section } from "./entities/section.entity";
@@ -24,7 +25,8 @@ const MAX_CODE_ATTEMPTS = 5;
 export class SectionsService {
 	constructor(
 		@InjectRepository(Section)
-		private readonly sectionsRepository: Repository<Section>
+		private readonly sectionsRepository: Repository<Section>,
+		private readonly periodsService: PeriodsService
 	) {}
 
 	async findAllByPeriod(periodId: string): Promise<Section[]> {
@@ -45,33 +47,30 @@ export class SectionsService {
 
 	async create(
 		userId: string,
-		periodId: string,
+		year: number,
+		month: number,
 		createSectionDto: CreateSectionDto
 	): Promise<Section> {
 		this.assertValidShare(
 			createSectionDto.shareType ?? DEFAULT_SHARE_TYPE,
 			createSectionDto.shareValue ?? DEFAULT_SHARE_VALUE
 		);
-		const { connect: _connect, ...fields } = createSectionDto;
 
-		for (let attempt = 1; attempt <= MAX_CODE_ATTEMPTS; attempt++) {
-			const code = await this.resolveCode(
-				userId,
-				periodId,
-				createSectionDto
-			);
-			const section = this.sectionsRepository.create({
-				...fields,
-				description: fields.description ?? null,
-				code,
-				periodId
-			});
-			if (await this.insertUnlessDuplicated(section)) return section;
-			if (createSectionDto.code) break;
-		}
-
-		throw new SectionCodeAlreadyInUseError(
-			createSectionDto.code ?? toSectionCode(createSectionDto.name)
+		return await this.sectionsRepository.manager.transaction(
+			async manager => {
+				const period = await this.periodsService.findOneForShare(
+					userId,
+					year,
+					month,
+					manager
+				);
+				return await this.insertWithFreeCode(
+					manager,
+					userId,
+					period.id,
+					createSectionDto
+				);
+			}
 		);
 	}
 
@@ -88,14 +87,20 @@ export class SectionsService {
 	}
 
 	async remove(periodId: string, id: string): Promise<void> {
-		const section = await this.findOne(periodId, id);
-		const hasRows = await this.sectionsRepository.manager.exists(
-			"Transaction",
-			{ where: { sectionId: id } }
-		);
-		if (hasRows) throw new SectionNotEmptyError(id);
+		await this.sectionsRepository.manager.transaction(async manager => {
+			const section = await manager.findOne(Section, {
+				where: { id, periodId },
+				lock: { mode: "pessimistic_write" }
+			});
+			if (!section) throw new SectionNotFoundError(id);
 
-		await this.sectionsRepository.remove(section);
+			const hasRows = await manager.exists("Transaction", {
+				where: { sectionId: id }
+			});
+			if (hasRows) throw new SectionNotEmptyError(id);
+
+			await manager.remove(section);
+		});
 	}
 
 	async copyToPeriod(
@@ -144,8 +149,42 @@ export class SectionsService {
 		return [...latestNameByCode].map(([code, name]) => ({ code, name }));
 	}
 
-	private async insertUnlessDuplicated(section: Section): Promise<boolean> {
-		const result = await this.sectionsRepository.manager
+	private async insertWithFreeCode(
+		manager: EntityManager,
+		userId: string,
+		periodId: string,
+		createSectionDto: CreateSectionDto
+	): Promise<Section> {
+		const { connect: _connect, ...fields } = createSectionDto;
+
+		for (let attempt = 1; attempt <= MAX_CODE_ATTEMPTS; attempt++) {
+			const code = await this.resolveCode(
+				manager,
+				userId,
+				periodId,
+				createSectionDto
+			);
+			const section = manager.create(Section, {
+				...fields,
+				description: fields.description ?? null,
+				code,
+				periodId
+			});
+			if (await this.insertUnlessDuplicated(manager, section))
+				return section;
+			if (createSectionDto.code) break;
+		}
+
+		throw new SectionCodeAlreadyInUseError(
+			createSectionDto.code ?? toSectionCode(createSectionDto.name)
+		);
+	}
+
+	private async insertUnlessDuplicated(
+		manager: EntityManager,
+		section: Section
+	): Promise<boolean> {
+		const result = await manager
 			.createQueryBuilder()
 			.insert()
 			.into(Section)
@@ -157,12 +196,13 @@ export class SectionsService {
 	}
 
 	private async resolveCode(
+		manager: EntityManager,
 		userId: string,
 		periodId: string,
 		createSectionDto: CreateSectionDto
 	): Promise<string> {
 		if (createSectionDto.code) {
-			const taken = await this.findPeriodCodes(periodId);
+			const taken = await this.findPeriodCodes(manager, periodId);
 			if (taken.has(createSectionDto.code))
 				throw new SectionCodeAlreadyInUseError(createSectionDto.code);
 
@@ -171,14 +211,17 @@ export class SectionsService {
 
 		const taken =
 			createSectionDto.connect === false
-				? await this.findUserCodes(userId)
-				: await this.findPeriodCodes(periodId);
+				? await this.findUserCodes(manager, userId)
+				: await this.findPeriodCodes(manager, periodId);
 
 		return pickFreeCode(toSectionCode(createSectionDto.name), taken);
 	}
 
-	private async findPeriodCodes(periodId: string): Promise<Set<string>> {
-		const sections = await this.sectionsRepository.find({
+	private async findPeriodCodes(
+		manager: EntityManager,
+		periodId: string
+	): Promise<Set<string>> {
+		const sections = await manager.find(Section, {
 			where: { periodId },
 			select: { code: true }
 		});
@@ -186,9 +229,12 @@ export class SectionsService {
 		return new Set(sections.map(section => section.code));
 	}
 
-	private async findUserCodes(userId: string): Promise<Set<string>> {
-		const sections = await this.sectionsRepository
-			.createQueryBuilder("section")
+	private async findUserCodes(
+		manager: EntityManager,
+		userId: string
+	): Promise<Set<string>> {
+		const sections = await manager
+			.createQueryBuilder(Section, "section")
 			.select("section.code")
 			.innerJoin("Period", "period", "period.id = section.periodId")
 			.where("period.userId = :userId", { userId })

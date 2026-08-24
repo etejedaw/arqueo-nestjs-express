@@ -62,15 +62,16 @@ describe("SectionsController", () => {
 		expect(sectionsService.findAllByPeriod).toHaveBeenCalledWith(PERIOD.id);
 	});
 
-	it("creates a section in the user's period", async () => {
+	it("creates a section in the user's month, which the sections service locks", async () => {
 		const dto = { name: "Hogar", type: "expense" } as CreateSectionDto;
 
 		await controller.create(USER, 2026, 6, dto);
 
-		expect(periodsService.findOne).toHaveBeenCalledWith(USER.id, 2026, 6);
+		expect(periodsService.findOne).not.toHaveBeenCalled();
 		expect(sectionsService.create).toHaveBeenCalledWith(
 			USER.id,
-			PERIOD.id,
+			2026,
+			6,
 			dto
 		);
 	});
@@ -102,14 +103,9 @@ describe("SectionsController", () => {
 		periodsService.findOne.mockRejectedValue(
 			new PeriodNotFoundError(2026, 6)
 		);
-		const dto = { name: "Hogar", type: "expense" } as CreateSectionDto;
-
 		await expect(controller.findAll(USER, 2026, 6)).rejects.toBeInstanceOf(
 			PeriodNotFoundError
 		);
-		await expect(
-			controller.create(USER, 2026, 6, dto)
-		).rejects.toBeInstanceOf(PeriodNotFoundError);
 		await expect(
 			controller.update(USER, 2026, 6, SECTION_ID, {})
 		).rejects.toBeInstanceOf(PeriodNotFoundError);
@@ -117,7 +113,6 @@ describe("SectionsController", () => {
 			controller.remove(USER, 2026, 6, SECTION_ID)
 		).rejects.toBeInstanceOf(PeriodNotFoundError);
 		expect(sectionsService.findAllByPeriod).not.toHaveBeenCalled();
-		expect(sectionsService.create).not.toHaveBeenCalled();
 		expect(sectionsService.update).not.toHaveBeenCalled();
 		expect(sectionsService.remove).not.toHaveBeenCalled();
 	});

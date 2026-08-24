@@ -1,6 +1,7 @@
 import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 
+import { PeriodsService } from "../../src/periods/periods.service";
 import { Section } from "../../src/sections/entities/section.entity";
 import {
 	InvalidShareError,
@@ -14,6 +15,8 @@ const USER_ID = "3f1c2a9e-6b1d-4c3e-9a7f-2d5e8b0c4a11";
 const PERIOD_ID = "7a1d5c2e-0b3f-4e8a-9c64-1f2d3e4a5b6c";
 const OTHER_PERIOD_ID = "9b2e6d3f-1c40-4f9b-8d75-2a3e4f5b6c7d";
 const SECTION_ID = "c4d5e6f7-a8b9-4c0d-8e1f-2a3b4c5d6e7f";
+const YEAR = 2026;
+const MONTH = 9;
 const TIMESTAMP = new Date("2026-09-01T12:00:00.000Z");
 
 function buildSection(overrides: Partial<Section> = {}): Section {
@@ -69,8 +72,7 @@ function createInsertBuilderMock(): InsertBuilderMock {
 
 function createRepositoryMock() {
 	const insertBuilder = createInsertBuilderMock();
-
-	return {
+	const repository = {
 		insertBuilder,
 		find: jest.fn(),
 		findOne: jest.fn(),
@@ -82,25 +84,55 @@ function createRepositoryMock() {
 		),
 		save: jest.fn((entity: unknown) => Promise.resolve(entity)),
 		remove: jest.fn().mockResolvedValue(undefined),
-		createQueryBuilder: jest.fn(),
-		manager: {
-			exists: jest.fn(),
-			createQueryBuilder: jest.fn(() => insertBuilder)
-		}
+		createQueryBuilder: jest.fn()
 	};
+	const manager = {
+		transaction: jest.fn(),
+		exists: jest.fn(),
+		find: jest.fn(
+			(_entity: unknown, options: unknown) =>
+				repository.find(options) as unknown
+		),
+		findOne: jest.fn(
+			(_entity: unknown, options: unknown) =>
+				repository.findOne(options) as unknown
+		),
+		create: jest.fn((_entity: unknown, data: Partial<Section>) =>
+			repository.create(data)
+		),
+		remove: jest.fn(
+			(entity: Section) => repository.remove(entity) as unknown
+		),
+		createQueryBuilder: jest.fn((entity?: unknown) =>
+			entity
+				? (repository.createQueryBuilder() as unknown)
+				: insertBuilder
+		)
+	};
+	manager.transaction.mockImplementation(
+		(work: (transactionManager: typeof manager) => Promise<unknown>) =>
+			work(manager)
+	);
+
+	return { ...repository, manager };
 }
 
 describe("SectionsService", () => {
 	let service: SectionsService;
 	let repository: ReturnType<typeof createRepositoryMock>;
+	let periodsService: { findOneForShare: jest.Mock };
 
 	beforeEach(async () => {
 		repository = createRepositoryMock();
+		periodsService = {
+			findOneForShare: jest.fn().mockResolvedValue({ id: PERIOD_ID })
+		};
 
 		const moduleRef = await Test.createTestingModule({
 			providers: [
 				SectionsService,
-				{ provide: getRepositoryToken(Section), useValue: repository }
+				{ provide: getRepositoryToken(Section), useValue: repository },
+				{ provide: PeriodsService, useValue: periodsService }
 			]
 		}).compile();
 
@@ -159,10 +191,34 @@ describe("SectionsService", () => {
 	});
 
 	describe("create", () => {
+		it("locks the month for share in the same transaction that inserts the section", async () => {
+			givenPeriodCodes();
+
+			await service.create(USER_ID, YEAR, MONTH, input);
+
+			expect(repository.manager.transaction).toHaveBeenCalledTimes(1);
+			expect(periodsService.findOneForShare).toHaveBeenCalledWith(
+				USER_ID,
+				YEAR,
+				MONTH,
+				repository.manager
+			);
+		});
+
+		it("inserts nothing when the month does not exist", async () => {
+			const notFound = new Error("month not found");
+			periodsService.findOneForShare.mockRejectedValue(notFound);
+
+			await expect(
+				service.create(USER_ID, YEAR, MONTH, input)
+			).rejects.toBe(notFound);
+			expect(repository.insertBuilder.execute).not.toHaveBeenCalled();
+		});
+
 		it("uses the given code as is", async () => {
 			givenPeriodCodes("otro");
 
-			const section = await service.create(USER_ID, PERIOD_ID, {
+			const section = await service.create(USER_ID, YEAR, MONTH, {
 				...input,
 				code: "mi-codigo"
 			});
@@ -175,7 +231,7 @@ describe("SectionsService", () => {
 			givenPeriodCodes("mi-codigo");
 
 			await expect(
-				service.create(USER_ID, PERIOD_ID, {
+				service.create(USER_ID, YEAR, MONTH, {
 					...input,
 					code: "mi-codigo"
 				})
@@ -186,7 +242,7 @@ describe("SectionsService", () => {
 		it("inserts the section ignoring a duplicate code", async () => {
 			givenPeriodCodes();
 
-			const section = await service.create(USER_ID, PERIOD_ID, input);
+			const section = await service.create(USER_ID, YEAR, MONTH, input);
 
 			expect(repository.insertBuilder.into).toHaveBeenCalledWith(Section);
 			expect(repository.insertBuilder.values).toHaveBeenCalledWith(
@@ -200,7 +256,7 @@ describe("SectionsService", () => {
 			repository.insertBuilder.execute.mockResolvedValue({ raw: [] });
 
 			await expect(
-				service.create(USER_ID, PERIOD_ID, {
+				service.create(USER_ID, YEAR, MONTH, {
 					...input,
 					code: "mi-codigo"
 				})
@@ -218,7 +274,7 @@ describe("SectionsService", () => {
 				.mockResolvedValueOnce({ raw: [] })
 				.mockResolvedValueOnce({ raw: [{ id: SECTION_ID }] });
 
-			const section = await service.create(USER_ID, PERIOD_ID, input);
+			const section = await service.create(USER_ID, YEAR, MONTH, input);
 
 			expect(section.code).toBe("egresos-hogar-2");
 			expect(repository.insertBuilder.execute).toHaveBeenCalledTimes(2);
@@ -229,7 +285,7 @@ describe("SectionsService", () => {
 			repository.insertBuilder.execute.mockResolvedValue({ raw: [] });
 
 			await expect(
-				service.create(USER_ID, PERIOD_ID, input)
+				service.create(USER_ID, YEAR, MONTH, input)
 			).rejects.toBeInstanceOf(SectionCodeAlreadyInUseError);
 			expect(repository.insertBuilder.execute).toHaveBeenCalledTimes(5);
 		});
@@ -237,7 +293,7 @@ describe("SectionsService", () => {
 		it("derives the code from the name when connecting", async () => {
 			givenPeriodCodes("otro");
 
-			const section = await service.create(USER_ID, PERIOD_ID, input);
+			const section = await service.create(USER_ID, YEAR, MONTH, input);
 
 			expect(section.code).toBe("egresos-hogar");
 			expect(repository.createQueryBuilder).not.toHaveBeenCalled();
@@ -246,7 +302,7 @@ describe("SectionsService", () => {
 		it("suffixes the code when the period already has it and connect is true", async () => {
 			givenPeriodCodes("egresos-hogar");
 
-			const section = await service.create(USER_ID, PERIOD_ID, {
+			const section = await service.create(USER_ID, YEAR, MONTH, {
 				...input,
 				connect: true
 			});
@@ -257,7 +313,7 @@ describe("SectionsService", () => {
 		it("checks the codes of every month of the user when connect is false", async () => {
 			givenUserCodes("egresos-hogar", "egresos-hogar-2");
 
-			const section = await service.create(USER_ID, PERIOD_ID, {
+			const section = await service.create(USER_ID, YEAR, MONTH, {
 				...input,
 				connect: false
 			});
@@ -269,7 +325,7 @@ describe("SectionsService", () => {
 		it("does not persist the connect flag and applies defaults", async () => {
 			givenUserCodes();
 
-			const section = await service.create(USER_ID, PERIOD_ID, {
+			const section = await service.create(USER_ID, YEAR, MONTH, {
 				...input,
 				connect: false
 			});
@@ -280,7 +336,7 @@ describe("SectionsService", () => {
 
 		it("rejects a percent share above 100", async () => {
 			await expect(
-				service.create(USER_ID, PERIOD_ID, {
+				service.create(USER_ID, YEAR, MONTH, {
 					...input,
 					shareType: "percent",
 					shareValue: 101
@@ -290,7 +346,7 @@ describe("SectionsService", () => {
 
 		it("rejects a share value above 100 when the type defaults to percent", async () => {
 			await expect(
-				service.create(USER_ID, PERIOD_ID, {
+				service.create(USER_ID, YEAR, MONTH, {
 					...input,
 					shareValue: 150
 				})
@@ -300,7 +356,7 @@ describe("SectionsService", () => {
 		it("accepts a fixed share above 100", async () => {
 			givenPeriodCodes();
 
-			const section = await service.create(USER_ID, PERIOD_ID, {
+			const section = await service.create(USER_ID, YEAR, MONTH, {
 				...input,
 				shareType: "fixed",
 				shareValue: 250000
@@ -344,6 +400,19 @@ describe("SectionsService", () => {
 	});
 
 	describe("remove", () => {
+		it("locks the section for update before checking its rows", async () => {
+			repository.findOne.mockResolvedValue(buildSection());
+			repository.manager.exists.mockResolvedValue(false);
+
+			await service.remove(PERIOD_ID, SECTION_ID);
+
+			expect(repository.manager.transaction).toHaveBeenCalledTimes(1);
+			expect(repository.findOne).toHaveBeenCalledWith({
+				where: { id: SECTION_ID, periodId: PERIOD_ID },
+				lock: { mode: "pessimistic_write" }
+			});
+		});
+
 		it("removes a section without rows", async () => {
 			const section = buildSection();
 			repository.findOne.mockResolvedValue(section);

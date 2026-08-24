@@ -43,6 +43,21 @@ export class PeriodsService {
 		return period;
 	}
 
+	async findOneForShare(
+		userId: string,
+		year: number,
+		month: number,
+		manager: EntityManager
+	): Promise<Period> {
+		this.assertValid(year, month);
+		const period = await manager.findOne(Period, {
+			where: { userId, year, month },
+			lock: { mode: "pessimistic_read" }
+		});
+		if (!period) throw new PeriodNotFoundError(year, month);
+		return period;
+	}
+
 	async create(
 		userId: string,
 		year: number,
