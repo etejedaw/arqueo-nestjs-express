@@ -36,8 +36,9 @@ export class JwtAuthGuard implements CanActivate {
 	}
 
 	private extractToken(request: Request): string | undefined {
-		const [type, token] = request.headers.authorization?.split(" ") ?? [];
-		return type === "Bearer" ? token : undefined;
+		const [type, token, ...rest] =
+			request.headers.authorization?.split(" ") ?? [];
+		return type === "Bearer" && rest.length === 0 ? token : undefined;
 	}
 
 	private async verify(token: string): Promise<JwtPayload> {

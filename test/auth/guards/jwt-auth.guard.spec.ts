@@ -128,6 +128,19 @@ describe("JwtAuthGuard", () => {
 		expect(jwtService.verifyAsync).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		["another word", `Bearer ${ACCESS_TOKEN} x`],
+		["the token repeated", `Bearer ${ACCESS_TOKEN} ${ACCESS_TOKEN}`]
+	])(
+		"rejects a bearer header with %s after the token",
+		async (_name, header) => {
+			await expect(
+				guard.canActivate(buildContext(withAuthorization(header)))
+			).rejects.toBeInstanceOf(UnauthorizedException);
+			expect(jwtService.verifyAsync).not.toHaveBeenCalled();
+		}
+	);
+
 	it("rejects a token that fails verification", async () => {
 		jwtService.verifyAsync.mockRejectedValue(new Error("jwt expired"));
 
