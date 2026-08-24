@@ -5,6 +5,7 @@ import {
 	InternalServerErrorException,
 	Logger,
 	NotFoundException,
+	PayloadTooLargeException,
 	UnauthorizedException,
 	UnprocessableEntityException,
 	UnsupportedMediaTypeException
@@ -106,6 +107,12 @@ describe("AllExceptionsFilter", () => {
 			404,
 			"NOT_FOUND",
 			"No se encontró lo que buscas"
+		],
+		[
+			new PayloadTooLargeException(),
+			413,
+			"PAYLOAD_TOO_LARGE",
+			"La información enviada es demasiado grande"
 		],
 		[
 			new UnsupportedMediaTypeException(),
