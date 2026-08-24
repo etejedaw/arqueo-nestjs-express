@@ -4,7 +4,8 @@ import {
 	Get,
 	HttpCode,
 	HttpStatus,
-	Patch
+	Patch,
+	UnauthorizedException
 } from "@nestjs/common";
 
 import { Auth } from "../auth/decorators/auth.decorator";
@@ -15,6 +16,7 @@ import { ChangePasswordDto } from "./dto/change-password.dto";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
 import { User } from "./entities/user.entity";
 import { UserResponse } from "./responses/user.response";
+import { UserNotFoundError } from "./users.errors";
 import { UsersService } from "./users.service";
 
 @Controller("users")
@@ -35,7 +37,9 @@ export class UsersController {
 		@CurrentUser() user: AuthUser,
 		@Body() updateProfileDto: UpdateProfileDto
 	): Promise<User> {
-		return await this.usersService.update(user.id, updateProfileDto);
+		return await this.asSessionUser(() =>
+			this.usersService.update(user.id, updateProfileDto)
+		);
 	}
 
 	@Auth()
@@ -45,6 +49,18 @@ export class UsersController {
 		@CurrentUser() user: AuthUser,
 		@Body() changePasswordDto: ChangePasswordDto
 	): Promise<void> {
-		await this.usersService.changePassword(user.id, changePasswordDto);
+		await this.asSessionUser(() =>
+			this.usersService.changePassword(user.id, changePasswordDto)
+		);
+	}
+
+	private async asSessionUser<T>(operation: () => Promise<T>): Promise<T> {
+		try {
+			return await operation();
+		} catch (error) {
+			if (error instanceof UserNotFoundError)
+				throw new UnauthorizedException();
+			throw error;
+		}
 	}
 }
