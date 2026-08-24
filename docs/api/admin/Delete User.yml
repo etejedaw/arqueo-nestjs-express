@@ -33,7 +33,7 @@ docs: |-
   tiene, a través de `users:manage`; un usuario normal recibe 403.
 
   ## Path params
-  - `id` (uuid) — id del usuario. `ParseUUIDPipe` lo valida antes de llegar al service; acepta UUID v3, v4, v5 y v7. En la colección es `{{USER_ID}}`, que setea `Create User` al crear un usuario.
+  - `id` (uuid) — id del usuario. `ParseUUIDPipe` lo valida antes de llegar al service; acepta un UUID de cualquier versión. En la colección es `{{USER_ID}}`, que setea `Create User` al crear un usuario.
 
   ## Response 204
   Sin body.
