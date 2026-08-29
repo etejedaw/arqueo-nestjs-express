@@ -1,0 +1,108 @@
+import { ArgumentsHost, ExceptionFilter } from "@nestjs/common";
+import { FILTER_CATCH_EXCEPTIONS } from "@nestjs/common/constants";
+
+import { DomainError } from "../../src/common/errors/domain.error";
+import {
+	InvalidShareError,
+	TransactionAmountFromItemsError,
+	TransactionAmountOutOfRangeError,
+	TransactionItemNotFoundError,
+	TransactionNotFoundError,
+	TransactionsErrorsFilter
+} from "../../src/transactions/transactions.errors";
+
+const TRANSACTION_ID = "5d0c8f3e-7a21-4b6e-9f43-2c1d0e9b8a76";
+const ITEM_ID = "1b2c3d4e-5f60-4718-8a9b-0c1d2e3f4a5b";
+
+describe("transactions errors", () => {
+	it.each([
+		{
+			error: new TransactionNotFoundError(TRANSACTION_ID),
+			statusCode: 404,
+			code: "TRANSACTION_NOT_FOUND",
+			message: "El movimiento no existe"
+		},
+		{
+			error: new TransactionItemNotFoundError(ITEM_ID),
+			statusCode: 404,
+			code: "TRANSACTION_ITEM_NOT_FOUND",
+			message: "El ítem no existe"
+		},
+		{
+			error: new TransactionAmountFromItemsError(TRANSACTION_ID),
+			statusCode: 409,
+			code: "TRANSACTION_AMOUNT_FROM_ITEMS",
+			message:
+				"El monto de un movimiento con ítems es la suma de sus ítems"
+		},
+		{
+			error: new TransactionAmountOutOfRangeError(TRANSACTION_ID),
+			statusCode: 422,
+			code: "TRANSACTION_AMOUNT_OUT_OF_RANGE",
+			message: "La suma de los ítems queda fuera del rango permitido"
+		},
+		{
+			error: new InvalidShareError("percent", 150),
+			statusCode: 422,
+			code: "INVALID_SHARE",
+			message: "La parte no es válida para ese tipo de reparto"
+		},
+		{
+			error: new InvalidShareError(null, 50),
+			statusCode: 422,
+			code: "INVALID_SHARE",
+			message: "La parte no es válida para ese tipo de reparto"
+		}
+	])(
+		"answers $code with status $statusCode and its Spanish message",
+		({ error, statusCode, code, message }) => {
+			const { status, json } = catchWith(
+				new TransactionsErrorsFilter(),
+				error
+			);
+
+			expect(error.code).toBe(code);
+			expect(error.message).toBe(message);
+			expect(status).toHaveBeenCalledWith(statusCode);
+			expect(json).toHaveBeenCalledWith({ statusCode, code, message });
+		}
+	);
+
+	it("keeps the ids and the rejected share on the errors", () => {
+		expect(new TransactionNotFoundError(TRANSACTION_ID).transactionId).toBe(
+			TRANSACTION_ID
+		);
+		expect(new TransactionItemNotFoundError(ITEM_ID).itemId).toBe(ITEM_ID);
+		expect(new InvalidShareError("fixed", null)).toMatchObject({
+			shareType: "fixed",
+			shareValue: null
+		});
+	});
+
+	it("catches exactly the errors of the transactions module", () => {
+		expect(
+			Reflect.getMetadata(
+				FILTER_CATCH_EXCEPTIONS,
+				TransactionsErrorsFilter
+			)
+		).toEqual([
+			TransactionNotFoundError,
+			TransactionItemNotFoundError,
+			TransactionAmountFromItemsError,
+			TransactionAmountOutOfRangeError,
+			InvalidShareError
+		]);
+	});
+});
+
+function catchWith(filter: ExceptionFilter, error: DomainError) {
+	const json = jest.fn();
+	const status = jest.fn().mockReturnValue({ json });
+	const host = {
+		switchToHttp: () => ({ getResponse: () => ({ status }) })
+	} as unknown as ArgumentsHost;
+
+	filter.catch(error, host);
+
+	return { status, json };
+}
