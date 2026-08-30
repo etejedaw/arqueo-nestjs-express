@@ -4,6 +4,7 @@ import { DataSource, DeepPartial, ObjectLiteral, Repository } from "typeorm";
 import { Period } from "../../src/periods/entities/period.entity";
 import { Section } from "../../src/sections/entities/section.entity";
 import { Transaction } from "../../src/transactions/entities/transaction.entity";
+import { TransactionItem } from "../../src/transactions/entities/transaction-item.entity";
 import { User } from "../../src/users/entities/user.entity";
 import { testApp } from "./app.helper";
 
@@ -95,6 +96,35 @@ export async function createTransaction(
 		{ sectionId, description: "Arriendo", amount: 973_750 },
 		overrides
 	);
+}
+
+export async function createTransactionItem(
+	transactionId: string,
+	overrides: DeepPartial<TransactionItem> = {}
+): Promise<TransactionItem> {
+	return await insert(
+		TransactionItem,
+		{
+			transactionId,
+			description: "Supermercado",
+			amount: 45_990,
+			date: "2026-09-03"
+		},
+		overrides
+	);
+}
+
+export async function itemsOf(
+	transactionId: string
+): Promise<TransactionItem[]> {
+	return await repositoryOf(TransactionItem).find({
+		where: { transactionId },
+		order: { date: "ASC", createdAt: "ASC", id: "ASC" }
+	});
+}
+
+export async function transactionById(id: string): Promise<Transaction | null> {
+	return await repositoryOf(Transaction).findOne({ where: { id } });
 }
 
 export async function sectionsOf(periodId: string): Promise<Section[]> {
