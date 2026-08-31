@@ -600,6 +600,37 @@ describe("TransactionsService", () => {
 				sectionId: SECTION_ID
 			});
 
+			expect(manager.findOne).not.toHaveBeenCalledWith(
+				"Section",
+				expect.anything()
+			);
+		});
+
+		it("locks the month for share before the row when the body brings a section", async () => {
+			givenLocked();
+			givenStored({ sectionId: OTHER_SECTION_ID });
+
+			await service.update(PERIOD_ID, TRANSACTION_ID, {
+				sectionId: OTHER_SECTION_ID
+			});
+
+			expect(manager.findOne).toHaveBeenNthCalledWith(1, "Period", {
+				where: { id: PERIOD_ID },
+				lock: { mode: "pessimistic_read" }
+			});
+			expect(manager.findOne.mock.invocationCallOrder[0]).toBeLessThan(
+				manager.lockBuilder.getOne.mock.invocationCallOrder[0]
+			);
+		});
+
+		it("does not lock the month when the body brings no section", async () => {
+			givenLocked();
+			givenStored();
+
+			await service.update(PERIOD_ID, TRANSACTION_ID, {
+				description: "Arriendo depto"
+			});
+
 			expect(manager.findOne).not.toHaveBeenCalled();
 		});
 

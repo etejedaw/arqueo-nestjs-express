@@ -104,6 +104,8 @@ export class TransactionsService {
 	): Promise<TransactionWithShare> {
 		return await this.transactionsRepository.manager.transaction(
 			async manager => {
+				if (updateTransactionDto.sectionId !== undefined)
+					await this.lockPeriodForShare(manager, periodId);
 				const transaction = await this.lockForUpdate(
 					manager,
 					periodId,
@@ -153,6 +155,16 @@ export class TransactionsService {
 			.addOrderBy("item.date", "ASC")
 			.addOrderBy("item.createdAt", "ASC")
 			.addOrderBy("item.id", "ASC");
+	}
+
+	private async lockPeriodForShare(
+		manager: EntityManager,
+		periodId: string
+	): Promise<void> {
+		await manager.findOne("Period", {
+			where: { id: periodId },
+			lock: { mode: "pessimistic_read" }
+		});
 	}
 
 	private async lockSectionForShare(
