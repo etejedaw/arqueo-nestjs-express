@@ -126,7 +126,7 @@ Los roles y los permisos de cada uno se definen en `src/auth/auth.permissions.ts
 Un nombre de más de 63 caracteres (el límite de Postgres) hace fallar la estrategia y hay que darle un nombre explícito. En las entidades basta con `@Column({ unique: true })`; `@Unique` es para una constraint de varias columnas.
 
 - **Concurrencia:** las operaciones que leen y luego escriben sobre filas compartidas usan transacciones con `pessimistic_write` (`SELECT ... FOR UPDATE`), por ejemplo para que dos requests simultáneos no dejen la instancia sin administrador.
-- **Varias filas se bloquean siempre en el mismo orden**, para que dos operaciones cruzadas no se esperen entre sí: primero el conjunto que se revisa, ordenado por `id`, y después la fila que se cambia.
+- **Varias filas se bloquean siempre en el mismo orden**, para que dos operaciones cruzadas no se esperen entre sí: primero el conjunto que se revisa, ordenado por `id`, y después la fila que se cambia. Entre tablas, el orden es el del borrado en cascada (mes → sección → fila → ítem): una operación que bloquea una fila y después otra sección, como mover un movimiento, bloquea antes el mes, porque borrar el mes toma las secciones antes que las filas y los dos quedarían esperándose hasta que Postgres aborte uno con un `500`.
 
 ## Configuración
 
