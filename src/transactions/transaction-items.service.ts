@@ -6,7 +6,7 @@ import { CreateTransactionItemDto } from "./dto/create-transaction-item.dto";
 import { UpdateTransactionItemDto } from "./dto/update-transaction-item.dto";
 import { Transaction } from "./entities/transaction.entity";
 import { TransactionItem } from "./entities/transaction-item.entity";
-import { isValidShare } from "./helpers/my-share.helper";
+import { isValidShare, totalItemShare } from "./helpers/my-share.helper";
 import type { ItemsTotal } from "./interfaces/items-total.interface";
 import type { Share } from "./interfaces/share.interface";
 import type { TransactionWithShare } from "./interfaces/transaction-with-share.interface";
@@ -14,7 +14,8 @@ import { MAX_AMOUNT } from "./transactions.constants";
 import {
 	InvalidShareError,
 	TransactionAmountOutOfRangeError,
-	TransactionItemNotFoundError
+	TransactionItemNotFoundError,
+	TransactionShareOutOfRangeError
 } from "./transactions.errors";
 import { TransactionsService } from "./transactions.service";
 
@@ -132,8 +133,9 @@ export class TransactionItemsService {
 		if (total === null) return;
 
 		const amount = BigInt(total);
-		if (amount > MAX_TOTAL || amount < -MAX_TOTAL)
+		if (isOutOfRange(amount))
 			throw new TransactionAmountOutOfRangeError(transactionId);
+		await this.assertShareInRange(manager, transactionId);
 
 		await manager.update(
 			Transaction,
@@ -142,8 +144,24 @@ export class TransactionItemsService {
 		);
 	}
 
+	private async assertShareInRange(
+		manager: EntityManager,
+		transactionId: string
+	): Promise<void> {
+		const items = await manager.find(TransactionItem, {
+			where: { transactionId },
+			select: { amount: true, shareType: true, shareValue: true }
+		});
+		if (isOutOfRange(totalItemShare(items)))
+			throw new TransactionShareOutOfRangeError(transactionId);
+	}
+
 	private assertValidShare(share: Share): void {
 		if (!isValidShare(share))
 			throw new InvalidShareError(share.shareType, share.shareValue);
 	}
+}
+
+function isOutOfRange(total: bigint): boolean {
+	return total > MAX_TOTAL || total < -MAX_TOTAL;
 }

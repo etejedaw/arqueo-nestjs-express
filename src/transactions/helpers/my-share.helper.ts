@@ -37,6 +37,15 @@ export function calculateItemShare({
 	return calculateShare(amount, shareType, shareValue);
 }
 
+export function totalItemShare(
+	items: Pick<TransactionItem, "amount" | "shareType" | "shareValue">[]
+): bigint {
+	return items.reduce(
+		(total, item) => total + BigInt(calculateItemShare(item)),
+		0n
+	);
+}
+
 export function withMyShare(
 	transaction: Transaction,
 	section: TransactionSection
@@ -49,7 +58,7 @@ export function withMyShare(
 		items: itemsWithShare,
 		myShare:
 			itemsWithShare.length > 0
-				? sumShares(itemsWithShare)
+				? Number(totalItemShare(items))
 				: transactionShare(transaction, section)
 	};
 }
@@ -66,12 +75,6 @@ function transactionShare(
 		return calculateShare(amount, section.shareType, section.shareValue);
 
 	return calculateShare(amount, shareType, shareValue);
-}
-
-function sumShares(items: TransactionItemWithShare[]): number {
-	return Number(
-		items.reduce((total, item) => total + BigInt(item.myShare), 0n)
-	);
 }
 
 function percentShare(amount: number, percent: number): number {

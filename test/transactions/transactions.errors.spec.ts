@@ -8,7 +8,8 @@ import {
 	TransactionAmountOutOfRangeError,
 	TransactionItemNotFoundError,
 	TransactionNotFoundError,
-	TransactionsErrorsFilter
+	TransactionsErrorsFilter,
+	TransactionShareOutOfRangeError
 } from "../../src/transactions/transactions.errors";
 
 const TRANSACTION_ID = "5d0c8f3e-7a21-4b6e-9f43-2c1d0e9b8a76";
@@ -40,6 +41,13 @@ describe("transactions errors", () => {
 			statusCode: 422,
 			code: "TRANSACTION_AMOUNT_OUT_OF_RANGE",
 			message: "La suma de los ítems queda fuera del rango permitido"
+		},
+		{
+			error: new TransactionShareOutOfRangeError(TRANSACTION_ID),
+			statusCode: 422,
+			code: "TRANSACTION_SHARE_OUT_OF_RANGE",
+			message:
+				"La suma de las partes de los ítems queda fuera del rango permitido"
 		},
 		{
 			error: new InvalidShareError("percent", 150),
@@ -90,6 +98,7 @@ describe("transactions errors", () => {
 			TransactionItemNotFoundError,
 			TransactionAmountFromItemsError,
 			TransactionAmountOutOfRangeError,
+			TransactionShareOutOfRangeError,
 			InvalidShareError
 		]);
 	});

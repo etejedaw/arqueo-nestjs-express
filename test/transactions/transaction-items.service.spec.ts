@@ -9,7 +9,8 @@ import {
 	InvalidShareError,
 	TransactionAmountOutOfRangeError,
 	TransactionItemNotFoundError,
-	TransactionNotFoundError
+	TransactionNotFoundError,
+	TransactionShareOutOfRangeError
 } from "../../src/transactions/transactions.errors";
 import { TransactionsService } from "../../src/transactions/transactions.service";
 
@@ -76,7 +77,8 @@ function createManagerMock() {
 		),
 		save: jest.fn((entity: object) => Promise.resolve(entity)),
 		remove: jest.fn(() => Promise.resolve()),
-		update: jest.fn(() => Promise.resolve())
+		update: jest.fn(() => Promise.resolve()),
+		find: jest.fn(() => Promise.resolve<TransactionItem[]>([]))
 	};
 	manager.transaction.mockImplementation(
 		(work: (transactionManager: typeof manager) => Promise<unknown>) =>
@@ -118,6 +120,12 @@ describe("TransactionItemsService", () => {
 
 	function givenTotal(total: string | null): void {
 		manager.sumBuilder.getRawOne.mockResolvedValue({ total });
+	}
+
+	function givenStoredItems(
+		...items: Pick<TransactionItem, "amount" | "shareType" | "shareValue">[]
+	): void {
+		manager.find.mockResolvedValue(items.map(item => buildItem(item)));
 	}
 
 	function savedItem(): TransactionItem {
@@ -276,6 +284,98 @@ describe("TransactionItemsService", () => {
 				expect(transactionsService.findOne).not.toHaveBeenCalled();
 			}
 		);
+	});
+
+	describe("the sum of the shares of the items", () => {
+		const fullMax = { amount: MAX, shareType: null, shareValue: null };
+		const negativeMaxWithoutShare = {
+			amount: -MAX,
+			shareType: "fixed" as const,
+			shareValue: 0
+		};
+		const input = {
+			description: "Supermercado",
+			amount: 2,
+			date: "2026-09-03"
+		};
+
+		it("reads the amount and the share of every item of that row", async () => {
+			givenTotal("0");
+
+			await service.create(PERIOD_ID, TRANSACTION_ID, input);
+
+			expect(manager.find).toHaveBeenCalledWith(TransactionItem, {
+				where: { transactionId: TRANSACTION_ID },
+				select: { amount: true, shareType: true, shareValue: true }
+			});
+		});
+
+		it("stores the sum when the shares add up to exactly the maximum", async () => {
+			givenTotal("0");
+			givenStoredItems(fullMax, negativeMaxWithoutShare);
+
+			await service.create(PERIOD_ID, TRANSACTION_ID, input);
+
+			expect(manager.update).toHaveBeenCalledWith(
+				Transaction,
+				{ id: TRANSACTION_ID },
+				{ amount: 0 }
+			);
+		});
+
+		it("throws TransactionShareOutOfRangeError on create without storing the sum", async () => {
+			givenTotal("2");
+			givenStoredItems(fullMax, negativeMaxWithoutShare, {
+				amount: 2,
+				shareType: null,
+				shareValue: null
+			});
+
+			await expect(
+				service.create(PERIOD_ID, TRANSACTION_ID, input)
+			).rejects.toBeInstanceOf(TransactionShareOutOfRangeError);
+			expect(manager.update).not.toHaveBeenCalled();
+			expect(transactionsService.findOne).not.toHaveBeenCalled();
+		});
+
+		it("throws TransactionShareOutOfRangeError below the minimum on update", async () => {
+			givenTotal("-2");
+			givenStoredItems(
+				{ amount: -MAX, shareType: null, shareValue: null },
+				{ amount: MAX, shareType: "fixed", shareValue: 0 },
+				{ amount: -2, shareType: null, shareValue: null }
+			);
+
+			await expect(
+				service.update(PERIOD_ID, TRANSACTION_ID, ITEM_ID, {
+					amount: -2
+				})
+			).rejects.toBeInstanceOf(TransactionShareOutOfRangeError);
+			expect(manager.update).not.toHaveBeenCalled();
+		});
+
+		it("throws TransactionShareOutOfRangeError when removing an item raises the shares", async () => {
+			givenTotal("1");
+			givenStoredItems(fullMax, negativeMaxWithoutShare, {
+				amount: 1,
+				shareType: null,
+				shareValue: null
+			});
+
+			await expect(
+				service.remove(PERIOD_ID, TRANSACTION_ID, ITEM_ID)
+			).rejects.toBeInstanceOf(TransactionShareOutOfRangeError);
+			expect(manager.update).not.toHaveBeenCalled();
+		});
+
+		it("checks the amount before the shares", async () => {
+			givenTotal("9007199254740992");
+
+			await expect(
+				service.create(PERIOD_ID, TRANSACTION_ID, input)
+			).rejects.toBeInstanceOf(TransactionAmountOutOfRangeError);
+			expect(manager.find).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("update", () => {

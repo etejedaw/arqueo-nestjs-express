@@ -4,6 +4,7 @@ import {
 	calculateItemShare,
 	calculateShare,
 	isValidShare,
+	totalItemShare,
 	withMyShare
 } from "../../../src/transactions/helpers/my-share.helper";
 import type { TransactionSection } from "../../../src/transactions/interfaces/transaction-section.interface";
@@ -202,6 +203,40 @@ describe("my share helper", () => {
 					})
 				)
 			).toBe(-100);
+		});
+	});
+
+	describe("totalItemShare", () => {
+		it("is zero without items", () => {
+			expect(totalItemShare([])).toBe(0n);
+		});
+
+		it("adds the share of every item, counting an item without share in full", () => {
+			expect(
+				totalItemShare([
+					buildItem({ shareType: "percent", shareValue: 50 }),
+					buildItem({ amount: 15990 }),
+					buildItem({
+						amount: -1000,
+						shareType: "fixed",
+						shareValue: 300
+					})
+				])
+			).toBe(22995n + 15990n - 300n);
+		});
+
+		it("keeps an exact sum beyond the safe integers", () => {
+			expect(
+				totalItemShare([
+					buildItem({ amount: MAX }),
+					buildItem({
+						amount: -MAX,
+						shareType: "fixed",
+						shareValue: 0
+					}),
+					buildItem({ amount: 2 })
+				])
+			).toBe(BigInt(MAX) + 2n);
 		});
 	});
 

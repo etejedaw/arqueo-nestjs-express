@@ -36,6 +36,16 @@ export class TransactionAmountOutOfRangeError extends DomainError {
 	}
 }
 
+export class TransactionShareOutOfRangeError extends DomainError {
+	readonly code = "TRANSACTION_SHARE_OUT_OF_RANGE";
+
+	constructor(readonly transactionId: string) {
+		super(
+			"La suma de las partes de los ítems queda fuera del rango permitido"
+		);
+	}
+}
+
 export class InvalidShareError extends DomainError {
 	readonly code = "INVALID_SHARE";
 
@@ -52,5 +62,6 @@ export const TransactionsErrorsFilter = createErrorsFilter([
 	[TransactionItemNotFoundError, HttpStatus.NOT_FOUND],
 	[TransactionAmountFromItemsError, HttpStatus.CONFLICT],
 	[TransactionAmountOutOfRangeError, HttpStatus.UNPROCESSABLE_ENTITY],
+	[TransactionShareOutOfRangeError, HttpStatus.UNPROCESSABLE_ENTITY],
 	[InvalidShareError, HttpStatus.UNPROCESSABLE_ENTITY]
 ]);
