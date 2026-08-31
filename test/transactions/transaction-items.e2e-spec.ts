@@ -1,4 +1,4 @@
-import type { Test } from "supertest";
+import type { Response, Test } from "supertest";
 import { DataSource, DeepPartial } from "typeorm";
 
 import { Section } from "../../src/sections/entities/section.entity";
@@ -9,8 +9,23 @@ import { api, testApp, useTestApp } from "../helpers/app.helper";
 import {
 	bearer,
 	createUserWithSession,
+	refreshOverHttp,
 	signAccessToken
 } from "../helpers/auth.helper";
+import {
+	ActionWeights,
+	createErraticMonth,
+	expectMonthInvariants,
+	expectStoredInvariants,
+	outcomeOf,
+	PASTED_AMOUNTS,
+	PASTED_DESCRIPTIONS,
+	playInBursts,
+	playSequence,
+	shareOf,
+	storedItemsOfPeriod,
+	storedRowsOfPeriod
+} from "../helpers/erratic-user.helper";
 import {
 	createPeriod,
 	createSection,
@@ -26,6 +41,15 @@ import {
 	expectValidationError,
 	keysOf
 } from "../helpers/http.helper";
+import {
+	expireAccessTokens,
+	idOf,
+	JOURNEY_ADMIN_EMAIL,
+	postMonth,
+	postSection,
+	setActiveOverHttp,
+	startJourney
+} from "../helpers/journey.helper";
 
 const YEAR = 2026;
 const MONTH = 9;
@@ -330,6 +354,36 @@ interface TransactionBody {
 	notes: string | null;
 	items: ItemBody[];
 }
+
+const ERRATIC_SEEDS = [31_415_926, 27_182_818];
+const SEQUENCE_STEPS = 150;
+const BURSTS = 50;
+const ITEM_WEIGHTS: ActionWeights = {
+	createRow: 1.5,
+	patchRow: 1.5,
+	deleteRow: 0.7,
+	createItem: 4,
+	patchItem: 3,
+	deleteItem: 2.5
+};
+const PASTED_DATES: [string, string][] = [
+	["a Chilean date with dashes", "03-09-2026"],
+	["a Chilean date with slashes and no zeros", "3/9/2026"],
+	["a Chilean date with dashes and no zeros", "3-9-2026"],
+	["a date with a leading space", " 2026-09-03"],
+	["a date with a trailing space", "2026-09-03 "],
+	["a date with a trailing line break", "2026-09-03\n"],
+	["a date with a trailing no-break space", "2026-09-03\u00A0"],
+	["a date with spaces around the dashes", "2026 - 09 - 03"]
+];
+const MONTH_DELETED_MEANWHILE_OUTCOMES = [
+	"200",
+	"201",
+	"204",
+	"404 PERIOD_NOT_FOUND",
+	"404 TRANSACTION_NOT_FOUND",
+	"404 TRANSACTION_ITEM_NOT_FOUND"
+];
 
 useTestApp();
 
@@ -3895,6 +3949,507 @@ describe("DELETE /v1/periods/:year/:month/transactions/:id/items/:itemId with un
 	});
 });
 
+describe("items of an erratic user", () => {
+	describe("a long seeded sequence", () => {
+		it.each(ERRATIC_SEEDS)(
+			"keeps every invariant after each of the actions of the seed %p, one at a time",
+			async seed => {
+				const month = await createErraticMonth();
+
+				await playSequence(month, seed, SEQUENCE_STEPS, ITEM_WEIGHTS);
+
+				await expectStoredInvariants();
+			}
+		);
+
+		it.each(ERRATIC_SEEDS)(
+			"keeps every invariant when the actions of the seed %p arrive as double clicks, triple clicks and several tabs at once",
+			async seed => {
+				const month = await createErraticMonth();
+
+				await playInBursts(month, seed, BURSTS, ITEM_WEIGHTS);
+
+				await expectStoredInvariants();
+			}
+		);
+	});
+
+	describe("regrets", () => {
+		it("keeps the sum when the only item is added and deleted right away, and lets the old amount be written back by hand", async () => {
+			const month = await createErraticMonth();
+			const row = await postRow(month.authorization, {
+				sectionId: month.sections[0].id,
+				description: "Arriendo",
+				amount: 950_000
+			});
+			const rowId = idOf(row);
+
+			const added = await postItem(
+				month.authorization,
+				rowId,
+				validItem()
+			);
+			const deleted = await deleteItem(
+				month.authorization,
+				rowId,
+				(added.body as TransactionBody).items[0].id
+			);
+			const afterDelete = await expectMonthInvariants(month);
+			const restored = await patchRow(month.authorization, rowId, {
+				amount: 950_000
+			});
+			const afterRestore = await expectMonthInvariants(month);
+
+			expect(added.status).toBe(201);
+			expect(added.body).toMatchObject({ amount: 45_990 });
+			expect(deleted.status).toBe(204);
+			expect(afterDelete).toEqual([
+				{
+					...(row.body as TransactionBody),
+					amount: 45_990,
+					myShare: 22_995
+				}
+			]);
+			expect(restored.status).toBe(200);
+			expect(restored.body).toEqual(row.body);
+			expect(afterRestore).toEqual([row.body]);
+		});
+
+		it("goes back to the previous sum when an item is added and deleted right away, also after a double click", async () => {
+			const month = await createErraticMonth();
+			const row = await postRow(month.authorization, {
+				sectionId: month.sections[0].id,
+				description: "Compras",
+				amount: 0
+			});
+			const rowId = idOf(row);
+			const original = await postItem(
+				month.authorization,
+				rowId,
+				validItem({ amount: 1000 })
+			);
+			const originalIds = new Set(
+				(original.body as TransactionBody).items.map(({ id }) => id)
+			);
+
+			const added = await postItem(
+				month.authorization,
+				rowId,
+				validItem({ amount: 500 })
+			);
+			const deleted = await deleteItem(
+				month.authorization,
+				rowId,
+				newItemIdsOf(added, originalIds)[0]
+			);
+			const doubleClick = await Promise.all([
+				postItem(
+					month.authorization,
+					rowId,
+					validItem({ amount: 700 })
+				),
+				postItem(month.authorization, rowId, validItem({ amount: 700 }))
+			]);
+			const listed = await expectMonthInvariants(month);
+			const duplicatedIds = listed[0].items
+				.map(({ id }) => id)
+				.filter(id => !originalIds.has(id));
+			const deletedBoth = await Promise.all(
+				duplicatedIds.map(itemId =>
+					deleteItem(month.authorization, rowId, itemId)
+				)
+			);
+			const rows = await expectMonthInvariants(month);
+
+			expect(original.status).toBe(201);
+			expect(added.body).toMatchObject({ amount: 1500 });
+			expect(deleted.status).toBe(204);
+			expect(doubleClick.map(({ status }) => status)).toEqual([201, 201]);
+			expect(listed[0]).toMatchObject({ amount: 2400 });
+			expect(duplicatedIds).toHaveLength(2);
+			expect(deletedBoth.map(({ status }) => status)).toEqual([204, 204]);
+			expect(rows).toEqual([original.body]);
+		});
+
+		it("gives the same amount and myShare with a new id when a deleted item is added again with the same data", async () => {
+			const month = await createErraticMonth();
+			const row = await postRow(month.authorization, {
+				sectionId: month.sections[0].id,
+				description: "Compras",
+				amount: 0
+			});
+			const rowId = idOf(row);
+			const body = validItem({
+				amount: 33_333,
+				shareType: "percent",
+				shareValue: 25
+			});
+
+			const first = await postItem(month.authorization, rowId, body);
+			const firstItem = (first.body as TransactionBody).items[0];
+			const deleted = await deleteItem(
+				month.authorization,
+				rowId,
+				firstItem.id
+			);
+			const again = await postItem(month.authorization, rowId, body);
+			const againItem = (again.body as TransactionBody).items[0];
+			const staleEdit = await patchItem(
+				month.authorization,
+				rowId,
+				firstItem.id,
+				{ amount: 1 }
+			);
+			const rows = await expectMonthInvariants(month);
+
+			expect(first.status).toBe(201);
+			expect(first.body).toMatchObject({ amount: 33_333, myShare: 8333 });
+			expect(deleted.status).toBe(204);
+			expect(again.status).toBe(201);
+			expect(againItem.id).not.toBe(firstItem.id);
+			expect({ ...againItem, id: firstItem.id }).toEqual(firstItem);
+			expect({
+				...(again.body as TransactionBody),
+				items: [firstItem]
+			}).toEqual(first.body);
+			expectError(staleEdit, 404, "TRANSACTION_ITEM_NOT_FOUND");
+			expect(rows).toEqual([again.body]);
+		});
+
+		it("returns to the original row when an item patch is undone with another patch", async () => {
+			const month = await createErraticMonth();
+			const row = await postRow(month.authorization, {
+				sectionId: month.sections[0].id,
+				description: "Compras",
+				amount: 0
+			});
+			const rowId = idOf(row);
+			const created = await postItem(
+				month.authorization,
+				rowId,
+				validItem({
+					amount: 10_001,
+					shareType: "percent",
+					shareValue: 50
+				})
+			);
+			const itemId = (created.body as TransactionBody).items[0].id;
+
+			const changed = await patchItem(
+				month.authorization,
+				rowId,
+				itemId,
+				{
+					description: "Farmacia",
+					amount: -7,
+					date: "2026-10-01",
+					shareType: "fixed",
+					shareValue: 3
+				}
+			);
+			const undone = await patchItem(month.authorization, rowId, itemId, {
+				description: "Supermercado",
+				amount: 10_001,
+				date: "2026-09-03",
+				shareType: "percent",
+				shareValue: 50
+			});
+			const rows = await expectMonthInvariants(month);
+
+			expect(created.body).toMatchObject({
+				amount: 10_001,
+				myShare: 5001
+			});
+			expect(changed.status).toBe(200);
+			expect(changed.body).toMatchObject({ amount: -7, myShare: -3 });
+			expect(undone.status).toBe(200);
+			expect(undone.body).toEqual(created.body);
+			expect(rows).toEqual([created.body]);
+		});
+
+		it("keeps the myShare of a row with items when it is moved to a section with another share and moved back", async () => {
+			const month = await createErraticMonth();
+			const [half, fixed] = month.sections;
+			const row = await postRow(month.authorization, {
+				sectionId: half.id,
+				description: "Compras",
+				amount: 0
+			});
+			const rowId = idOf(row);
+			const created = await postItem(
+				month.authorization,
+				rowId,
+				validItem({ amount: 45_001 })
+			);
+
+			const moved = await patchRow(month.authorization, rowId, {
+				sectionId: fixed.id
+			});
+			const movedBack = await patchRow(month.authorization, rowId, {
+				sectionId: half.id
+			});
+			const rows = await expectMonthInvariants(month);
+
+			expect(created.body).toMatchObject({
+				amount: 45_001,
+				myShare: 45_001
+			});
+			expect(moved.status).toBe(200);
+			expect(moved.body).toEqual({
+				...(created.body as TransactionBody),
+				sectionId: fixed.id
+			});
+			expect(movedBack.status).toBe(200);
+			expect(movedBack.body).toEqual(created.body);
+			expect(rows).toEqual([created.body]);
+		});
+
+		it("never answers 500 and leaves no orphans when the month is deleted while other tabs add, edit and delete items", async () => {
+			const month = await createErraticMonth();
+			const rowIds: string[] = [];
+			const itemIds: string[] = [];
+			for (const [index, section] of month.sections.entries()) {
+				const row = await postRow(month.authorization, {
+					sectionId: section.id,
+					description: `Compras ${index}`,
+					amount: 0
+				});
+				const withItem = await postItem(
+					month.authorization,
+					idOf(row),
+					validItem({ amount: 1000 * (index + 1) })
+				);
+				rowIds.push(idOf(row));
+				itemIds.push((withItem.body as TransactionBody).items[0].id);
+			}
+
+			const [deleted, ...others] = await Promise.all([
+				deletePeriodOverHttp(month.authorization),
+				...rowIds.flatMap((rowId, index) => [
+					postItem(
+						month.authorization,
+						rowId,
+						validItem({ amount: 300 })
+					),
+					postItem(
+						month.authorization,
+						rowId,
+						validItem({ amount: -200 })
+					),
+					patchItem(month.authorization, rowId, itemIds[index], {
+						amount: 5,
+						shareType: "percent",
+						shareValue: 50
+					}),
+					index % 2 === 0
+						? deleteItem(month.authorization, rowId, itemIds[index])
+						: patchItem(
+								month.authorization,
+								rowId,
+								itemIds[index],
+								{
+									date: "2026-08-31"
+								}
+							)
+				])
+			]);
+			const afterDelete = await getTransactions(month.authorization);
+
+			expect(deleted.status).toBe(204);
+			for (const response of others)
+				expect(MONTH_DELETED_MEANWHILE_OUTCOMES).toContain(
+					outcomeOf(response)
+				);
+			expectError(afterDelete, 404, "PERIOD_NOT_FOUND");
+			expect(await storedRowsOfPeriod(month.periodId)).toEqual([]);
+			expect(await storedItemsOfPeriod(month.periodId)).toEqual([]);
+			expect(await countOf(Transaction)).toBe(0);
+			expect(await countOf(TransactionItem)).toBe(0);
+			await expectStoredInvariants();
+		});
+	});
+
+	describe("values people paste", () => {
+		it.each(PASTED_AMOUNTS)(
+			"answers 201 or 422 to an item amount pasted as %s, never 500",
+			async (_label, rawAmount, expected) => {
+				const month = await createErraticMonth();
+				const row = await postRow(month.authorization, {
+					sectionId: month.sections[0].id,
+					description: "Compras",
+					amount: 777
+				});
+
+				const response = await api()
+					.post(itemsPath(YEAR, MONTH, idOf(row)))
+					.set("Authorization", month.authorization)
+					.set("Content-Type", "application/json")
+					.send(
+						`{"description":"Supermercado","date":"2026-09-03","shareType":"percent","shareValue":50,"amount":${rawAmount}}`
+					);
+
+				if (expected === null) {
+					expectValidationError(response, ["amount"]);
+					expect(await countOf(TransactionItem)).toBe(0);
+					expect((await transactionById(idOf(row)))?.amount).toBe(
+						777
+					);
+					return;
+				}
+				expect(response.status).toBe(201);
+				expect(response.body).toMatchObject({
+					amount: expected,
+					myShare: shareOf(expected, "percent", 50),
+					items: [{ amount: expected }]
+				});
+				expect((await transactionById(idOf(row)))?.amount).toBe(
+					expected
+				);
+			}
+		);
+
+		it.each(PASTED_DATES)(
+			"answers 422 to a date pasted as %s and saves nothing",
+			async (_label, date) => {
+				const { authorization, transaction } = await setupRow();
+
+				const response = await postItem(
+					authorization,
+					transaction.id,
+					validItem({ date })
+				);
+
+				expectValidationError(response, ["date"]);
+				expect(await countOf(TransactionItem)).toBe(0);
+			}
+		);
+
+		it.each(PASTED_DATES)(
+			"answers 422 to a date edited as %s and keeps the old date",
+			async (_label, date) => {
+				const { authorization, transaction, items } =
+					await setupRowWithItems([storedItemSeed()]);
+
+				const response = await patchItem(
+					authorization,
+					transaction.id,
+					items[0].id,
+					{ date }
+				);
+
+				expectValidationError(response, ["date"]);
+				expect((await itemsOf(transaction.id))[0].date).toBe(
+					"2026-09-03"
+				);
+			}
+		);
+
+		it.each(PASTED_DESCRIPTIONS)(
+			"answers 201 or 422 to an item description pasted as %s, never 500",
+			async (_label, description, expected) => {
+				const { authorization, transaction } = await setupRow();
+
+				const response = await postItem(
+					authorization,
+					transaction.id,
+					validItem({ description })
+				);
+
+				if (expected === null) {
+					expectValidationError(response, ["description"]);
+					expect(await countOf(TransactionItem)).toBe(0);
+					return;
+				}
+				expect(response.status).toBe(201);
+				expect(
+					(response.body as TransactionBody).items[0].description
+				).toBe(expected);
+				expect((await itemsOf(transaction.id))[0].description).toBe(
+					expected
+				);
+			}
+		);
+	});
+
+	describe("a session that goes away in the middle of the work", () => {
+		afterEach(() => {
+			jest.restoreAllMocks();
+		});
+
+		it("answers 401 when the access token of the login expires between creating the row and adding items, and goes on after a refresh", async () => {
+			const session = await startJourney();
+			const row = await createRowOverHttp(session.authorization);
+
+			expireAccessTokens();
+			const expired = await postItem(
+				session.authorization,
+				idOf(row),
+				validItem()
+			);
+			const refreshed = await refreshOverHttp(session.refreshToken);
+			const afterExpired = await monthRows(refreshed.authorization);
+			const added = await postItem(
+				refreshed.authorization,
+				idOf(row),
+				validItem()
+			);
+			const afterAdded = await monthRows(refreshed.authorization);
+
+			expect(row.status).toBe(201);
+			expectError(expired, 401, "UNAUTHORIZED");
+			expect(afterExpired).toEqual([row.body]);
+			expect(added.status).toBe(201);
+			expect(added.body).toMatchObject({
+				amount: 45_990,
+				items: [{ amount: 45_990 }]
+			});
+			expect(afterAdded).toEqual([added.body]);
+		});
+
+		it("answers 401 when an admin deactivates the user between creating the row and adding items, and the same token goes on once reactivated", async () => {
+			const session = await startJourney();
+			const admin = await startJourney(JOURNEY_ADMIN_EMAIL, {
+				isAdmin: true
+			});
+			const row = await createRowOverHttp(session.authorization);
+
+			const deactivated = await setActiveOverHttp(
+				admin.authorization,
+				session.userId,
+				false
+			);
+			const refused = await postItem(
+				session.authorization,
+				idOf(row),
+				validItem()
+			);
+			const refusedRefresh = await api()
+				.post("/v1/auth/refresh")
+				.set("Cookie", `refresh_token=${session.refreshToken}`);
+			const itemsWhileDeactivated = await countOf(TransactionItem);
+			const reactivated = await setActiveOverHttp(
+				admin.authorization,
+				session.userId,
+				true
+			);
+			const added = await postItem(
+				session.authorization,
+				idOf(row),
+				validItem()
+			);
+			const afterAdded = await monthRows(session.authorization);
+
+			expect(deactivated.status).toBe(204);
+			expectError(refused, 401, "UNAUTHORIZED");
+			expectError(refusedRefresh, 401, "INVALID_REFRESH_TOKEN");
+			expect(itemsWhileDeactivated).toBe(0);
+			expect(reactivated.status).toBe(204);
+			expect(added.status).toBe(201);
+			expect(afterAdded).toEqual([added.body]);
+		});
+	});
+});
+
 function storedItemSeed() {
 	return {
 		description: "Supermercado",
@@ -3995,4 +4550,58 @@ async function deletePeriod(authorization: string): Promise<void> {
 
 async function countOf(entity: new () => object): Promise<number> {
 	return await testApp().get(DataSource).getRepository(entity).count();
+}
+
+async function postRow(authorization: string, body: Record<string, unknown>) {
+	return await api()
+		.post(`/v1/periods/${YEAR}/${MONTH}/transactions`)
+		.set("Authorization", authorization)
+		.send(body);
+}
+
+async function patchRow(
+	authorization: string,
+	transactionId: string,
+	body: Record<string, unknown>
+) {
+	return await api()
+		.patch(`/v1/periods/${YEAR}/${MONTH}/transactions/${transactionId}`)
+		.set("Authorization", authorization)
+		.send(body);
+}
+
+async function deletePeriodOverHttp(authorization: string) {
+	return await api()
+		.delete(`/v1/periods/${YEAR}/${MONTH}`)
+		.set("Authorization", authorization);
+}
+
+async function monthRows(authorization: string): Promise<TransactionBody[]> {
+	const response = await getTransactions(authorization);
+	expect(response.status).toBe(200);
+
+	return response.body as TransactionBody[];
+}
+
+async function createRowOverHttp(authorization: string) {
+	const month = await postMonth(authorization, YEAR, MONTH);
+	const section = await postSection(authorization, YEAR, MONTH, {
+		name: "Hogar",
+		type: "expense",
+		shareType: "percent",
+		shareValue: 50
+	});
+	expect([month.status, section.status]).toEqual([201, 201]);
+
+	return await postRow(authorization, {
+		sectionId: idOf(section),
+		description: "Supermercado",
+		amount: 100_000
+	});
+}
+
+function newItemIdsOf(response: Response, knownIds: Set<string>): string[] {
+	return (response.body as TransactionBody).items
+		.map(({ id }) => id)
+		.filter(id => !knownIds.has(id));
 }
