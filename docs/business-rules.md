@@ -34,8 +34,14 @@ Cómo lleva sus finanzas quien usa Arqueo. Son los hechos del negocio que el có
 - **Un gasto compartido se anota por lo que cuesta, no por lo que le toca pagar a uno.** Por eso cada fila guarda el monto real y la parte de su dueño, en porcentaje o como monto fijo, para que funcionen repartos que no son mitad y mitad. La parte se define en la sección y cada fila puede cambiarla; sin indicar nada, la parte es el monto completo.
 - **La parte de la otra persona no es un ingreso de quien anota el gasto**: la paga ella directamente. Por eso los subtotales y los totales del mes usan solo la parte propia.
 - **Las dos partes de un gasto tienen que sumar el total.** Por eso la parte propia se redondea a peso y la otra persona recibe el total menos esa parte.
+- **La parte fija es un valor absoluto y no puede pasar del monto.** Por eso toma el signo del monto y se topa en él: una sección con una parte fija grande no rompe una fila chica, que simplemente cuenta completa, y un monto de cero tiene parte cero, sin error.
+- **El redondeo de la parte propia es hacia afuera del cero.** Por eso 2,5 pesos son 3 y −2,5 son −3: así las dos partes siguen sumando el total también con montos negativos.
 - **Un monto puede ser negativo**, como una deuda que se va descontando. Por eso los montos de las filas y de sus ítems tienen signo.
 - **Un monto que se compone de varios debe poder explicarse.** Por eso una fila puede tener ítems de detalle, en un solo nivel, cada uno con su descripción, su monto con signo, su fecha y, si corresponde, la parte que se divide; si tiene ítems, el monto de la fila es la suma de ellos.
+- **Con ítems, la parte propia de la fila es la suma de la parte de cada ítem.** Por eso la parte de la fila y la de su sección dejan de aplicar, y un ítem sin parte propia cuenta completo: cada compra del detalle se reparte (o no) según lo que realmente se compartió.
+- **El monto de una fila con ítems lo dan sus ítems, no se escribe a mano.** Por eso editarlo directamente se rechaza y la suma se recalcula con cada ítem que se agrega, cambia o borra, aunque dos cambios lleguen a la vez. Al borrar el último ítem la fila conserva su monto, para no perder el total que ya explicaba, y vuelve a editarse a mano.
+- **La fecha de un ítem no se limita al mes de su fila.** Por eso una compra de fin de mes puede quedar en la fila del mes siguiente, que es cuando se paga.
+- **Una fila pagada recuerda cuándo se pagó.** Por eso al marcarla pagada se registra el momento, y al desmarcarla se borra; volver a marcar lo que ya estaba pagado no cambia esa fecha.
 
 ## El resumen del mes
 
