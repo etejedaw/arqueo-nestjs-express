@@ -1,0 +1,45 @@
+info:
+  name: Delete Transaction
+  type: http
+  seq: 4
+
+http:
+  method: DELETE
+  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/transactions/{{TRANSACTION_ID}}"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Delete Transaction
+
+  Borra una fila con todos sus ítems.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("transactions:delete")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `transactions:delete`. El rol `user` y el rol `admin` lo tienen, a través de `transactions:manage`.
+
+  ## Path params
+  - `year` (int) — año del mes, de 2000 a 2100. En la colección es `{{YEAR}}`, que setea `Create Period`.
+  - `month` (int) — mes, de 1 a 12. En la colección es `{{MONTH}}`, que setea `Create Period`.
+  - `id` (uuid) — id del movimiento. En la colección es `{{TRANSACTION_ID}}`, que setea `Create Transaction`.
+
+  ## Response 204
+  Sin body.
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `400 BAD_REQUEST` — `year` o `month` no son enteros escritos en decimal (`abc`, `9.5`, `0x9` o `9e0`).
+  - `400 INVALID_PERIOD` — `year` o `month` están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
+  - `404 PERIOD_NOT_FOUND` — no existe el mes, o es de otro usuario.
+  - `400 BAD_REQUEST` — `id` no es un uuid válido.
+  - `404 TRANSACTION_NOT_FOUND` — no existe el movimiento en ese mes, o es de otro usuario.
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

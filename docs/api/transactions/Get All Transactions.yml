@@ -1,0 +1,64 @@
+info:
+  name: Get All Transactions
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/transactions"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Get All Transactions
+
+  Lista las filas de un mes, de todas sus secciones mezcladas, cada una con sus ítems y su parte propia (`myShare`) calculada al responder.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("transactions:read")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `transactions:read`. El rol `user` y el rol `admin` lo tienen, a través de `transactions:manage`.
+
+  ## Path params
+  - `year` (int) — año del mes, de 2000 a 2100. En la colección es `{{YEAR}}`, que setea `Create Period`.
+  - `month` (int) — mes, de 1 a 12. En la colección es `{{MONTH}}`, que setea `Create Period`.
+
+  ## Response 200
+  ```json
+  [
+    {
+      "id": "<uuid>",
+      "sectionId": "<uuid>",
+      "description": "Arriendo",
+      "amount": 950000,
+      "shareType": null,
+      "shareValue": null,
+      "myShare": 475000,
+      "paid": true,
+      "paidAt": "2026-09-05T22:10:00.000Z",
+      "sortOrder": 0,
+      "notes": null,
+      "items": []
+    }
+  ]
+  ```
+
+  - Las filas vienen ordenadas por `sortOrder`, después `createdAt` y después `id`, todas las secciones mezcladas.
+  - Los ítems de cada fila vienen ordenados por `date`, después `createdAt` y después `id`.
+  - `myShare` no se guarda: sin ítems es la parte de la fila (o, si no tiene, la de su sección) aplicada sobre `amount`; con ítems es la suma de la parte de cada ítem, y un ítem sin parte cuenta completo.
+  - `paidAt` es `null` mientras la fila no está pagada.
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `400 BAD_REQUEST` — `year` o `month` no son enteros escritos en decimal (`abc`, `9.5`, `0x9` o `9e0`).
+  - `400 INVALID_PERIOD` — `year` o `month` están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
+  - `404 PERIOD_NOT_FOUND` — no existe el mes, o es de otro usuario.
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

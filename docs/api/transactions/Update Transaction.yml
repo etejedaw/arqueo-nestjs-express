@@ -1,0 +1,95 @@
+info:
+  name: Update Transaction
+  type: http
+  seq: 3
+
+http:
+  method: PATCH
+  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/transactions/{{TRANSACTION_ID}}"
+  body:
+    type: json
+    data: |-
+      {
+        "description": "Arriendo depto",
+        "shareType": "fixed",
+        "shareValue": 400000,
+        "paid": true,
+        "notes": null
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Update Transaction
+
+  Edita una fila. Es un update parcial: todos los campos del body son opcionales y solo se cambian los que vienen.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("transactions:update")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `transactions:update`. El rol `user` y el rol `admin` lo tienen, a través de `transactions:manage`.
+
+  ## Path params
+  - `year` (int) — año del mes, de 2000 a 2100. En la colección es `{{YEAR}}`, que setea `Create Period`.
+  - `month` (int) — mes, de 1 a 12. En la colección es `{{MONTH}}`, que setea `Create Period`.
+  - `id` (uuid) — id del movimiento. En la colección es `{{TRANSACTION_ID}}`, que setea `Create Transaction`.
+
+  ## Request body
+  ```json
+  {
+    "description": "Arriendo depto",
+    "shareType": "fixed",
+    "shareValue": 400000,
+    "paid": true,
+    "notes": null
+  }
+  ```
+
+  Se pueden editar `sectionId`, `description`, `amount`, `shareType`, `shareValue`, `paid`, `notes` y `sortOrder`, con las mismas reglas que en `Create Transaction`.
+
+  - `sectionId` mueve la fila a otra sección del mismo mes.
+  - `shareType` y `shareValue` se validan sobre los valores que quedan: los que ya tenía la fila más los que vienen. Tienen que quedar los dos en `null` o los dos con valor. Mandar `null` en ambos devuelve la fila a la parte de su sección.
+  - `paid` pasa `paidAt` a "ahora" cuando cambia de `false` a `true` y lo deja en `null` cuando cambia a `false`. Mandar el mismo valor que ya tiene no cambia `paidAt`.
+  - `amount` en una fila que tiene ítems no se edita a mano: es la suma de sus ítems. Mandar el mismo monto que ya tiene no hace nada; uno distinto responde `409 TRANSACTION_AMOUNT_FROM_ITEMS`.
+  - `notes: null` borra las notas.
+
+  ## Response 200
+  ```json
+  {
+    "id": "<uuid>",
+    "sectionId": "<uuid>",
+    "description": "Arriendo",
+    "amount": 950000,
+    "shareType": null,
+    "shareValue": null,
+    "myShare": 475000,
+    "paid": true,
+    "paidAt": "2026-09-05T22:10:00.000Z",
+    "sortOrder": 0,
+    "notes": null,
+    "items": []
+  }
+  ```
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `400 BAD_REQUEST` — `year` o `month` no son enteros escritos en decimal (`abc`, `9.5`, `0x9` o `9e0`).
+  - `400 INVALID_PERIOD` — `year` o `month` están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
+  - `404 PERIOD_NOT_FOUND` — no existe el mes, o es de otro usuario.
+  - `400 BAD_REQUEST` — `id` no es un uuid válido.
+  - `404 TRANSACTION_NOT_FOUND` — no existe el movimiento en ese mes, o es de otro usuario.
+  - `404 SECTION_NOT_FOUND` — `sectionId` no es una sección de ese mes.
+  - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
+  - `409 TRANSACTION_AMOUNT_FROM_ITEMS` — la fila tiene ítems y el `amount` enviado es distinto del actual.
+  - `422 VALIDATION_FAILED` — body inválido según el DTO, con las mismas causas que en `Create Transaction` (aquí ningún campo es obligatorio). Responde `details: [{ field, messages }]` con un solo mensaje en español por campo.
+  - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
+  - `422 INVALID_SHARE` — la parte que queda (la enviada más la que ya tenía la fila) tiene solo uno de `shareType` y `shareValue`, o con `percent` el `shareValue` es mayor que 100.
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

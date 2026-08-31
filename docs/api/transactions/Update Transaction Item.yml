@@ -1,0 +1,106 @@
+info:
+  name: Update Transaction Item
+  type: http
+  seq: 6
+
+http:
+  method: PATCH
+  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/transactions/{{TRANSACTION_ID}}/items/{{ITEM_ID}}"
+  body:
+    type: json
+    data: |-
+      {
+        "amount": 52990,
+        "date": "2026-09-30",
+        "shareType": null,
+        "shareValue": null
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Update Transaction Item
+
+  Edita un ítem y responde la fila completa. Es un update parcial: todos los campos del body son opcionales y solo se cambian los que vienen. El `amount` de la fila se recalcula como la suma de sus ítems en la misma transacción de base de datos.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("transactions:update")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `transactions:update`. El rol `user` y el rol `admin` lo tienen, a través de `transactions:manage`.
+
+  ## Path params
+  - `year` (int) — año del mes, de 2000 a 2100. En la colección es `{{YEAR}}`, que setea `Create Period`.
+  - `month` (int) — mes, de 1 a 12. En la colección es `{{MONTH}}`, que setea `Create Period`.
+  - `id` (uuid) — id del movimiento. En la colección es `{{TRANSACTION_ID}}`, que setea `Create Transaction`.
+  - `itemId` (uuid) — id del ítem. En la colección es `{{ITEM_ID}}`, que setea `Create Transaction Item`.
+
+  ## Request body
+  ```json
+  {
+    "amount": 52990,
+    "date": "2026-09-30",
+    "shareType": null,
+    "shareValue": null
+  }
+  ```
+
+  - `description` (string, opcional) — con trim, no vacío, con al menos una letra o número, máximo 200 caracteres.
+  - `amount` (int con signo, opcional) — entre `-Number.MAX_SAFE_INTEGER` y `Number.MAX_SAFE_INTEGER`.
+  - `date` (`YYYY-MM-DD`, opcional) — fecha válida del calendario, sin hora. No se limita al mes de la fila: una compra de fin de mes puede pagarse en el siguiente.
+  - `shareType` (`percent` | `fixed` | `null`, opcional) — `null` deja el ítem sin dividir: cuenta completo.
+  - `shareValue` (int de 0 a `Number.MAX_SAFE_INTEGER` | `null`, opcional) — `null` junto con `shareType`; con `percent` va de 0 a 100.
+
+  `shareType` y `shareValue` se validan sobre los valores que quedan (los que ya tenía el ítem más los que vienen): tienen que quedar los dos en `null` o los dos con valor. Mandar `null` en ambos deja el ítem sin dividir.
+
+  ## Response 200
+  ```json
+  {
+    "id": "<uuid>",
+    "sectionId": "<uuid>",
+    "description": "Supermercado",
+    "amount": 91980,
+    "shareType": null,
+    "shareValue": null,
+    "myShare": 68985,
+    "paid": false,
+    "paidAt": null,
+    "sortOrder": 0,
+    "notes": "Compras del mes",
+    "items": [
+      {
+        "id": "<uuid>",
+        "description": "Supermercado",
+        "amount": 45990,
+        "shareType": "percent",
+        "shareValue": 50,
+        "myShare": 22995,
+        "date": "2026-09-03"
+      }
+    ]
+  }
+  ```
+
+  Es la fila completa, con su `amount` y su `myShare` recalculados.
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `400 BAD_REQUEST` — `year` o `month` no son enteros escritos en decimal (`abc`, `9.5`, `0x9` o `9e0`).
+  - `400 INVALID_PERIOD` — `year` o `month` están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
+  - `404 PERIOD_NOT_FOUND` — no existe el mes, o es de otro usuario.
+  - `400 BAD_REQUEST` — `id` o `itemId` no es un uuid válido.
+  - `404 TRANSACTION_NOT_FOUND` — no existe el movimiento en ese mes, o es de otro usuario.
+  - `404 TRANSACTION_ITEM_NOT_FOUND` — el ítem no es de ese movimiento.
+  - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
+  - `422 VALIDATION_FAILED` — body inválido según el DTO, con las mismas causas que en `Create Transaction Item` (aquí ningún campo es obligatorio). Responde `details: [{ field, messages }]` con un solo mensaje en español por campo.
+  - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
+  - `422 INVALID_SHARE` — la parte que queda (la enviada más la que ya tenía el ítem) tiene solo uno de `shareType` y `shareValue`, o con `percent` el `shareValue` es mayor que 100.
+  - `422 TRANSACTION_AMOUNT_OUT_OF_RANGE` — la suma de los ítems pasa de ±`Number.MAX_SAFE_INTEGER`; no se guarda nada.
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.
