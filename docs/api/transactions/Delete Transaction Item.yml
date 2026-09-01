@@ -44,4 +44,6 @@ docs: |-
   - `400 BAD_REQUEST` — `id` o `itemId` no es un uuid válido.
   - `404 TRANSACTION_NOT_FOUND` — no existe el movimiento en ese mes, o es de otro usuario.
   - `404 TRANSACTION_ITEM_NOT_FOUND` — el ítem no es de ese movimiento.
+  - `422 TRANSACTION_AMOUNT_OUT_OF_RANGE` — la suma de los ítems que quedan pasa de ±`Number.MAX_SAFE_INTEGER`; el ítem no se borra.
+  - `422 TRANSACTION_SHARE_OUT_OF_RANGE` — la suma de las partes de los ítems que quedan pasaría de ±`Number.MAX_SAFE_INTEGER`; el ítem no se borra.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

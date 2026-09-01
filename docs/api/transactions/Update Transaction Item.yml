@@ -103,4 +103,5 @@ docs: |-
   - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
   - `422 INVALID_SHARE` — la parte que queda (la enviada más la que ya tenía el ítem) tiene solo uno de `shareType` y `shareValue`, o con `percent` el `shareValue` es mayor que 100.
   - `422 TRANSACTION_AMOUNT_OUT_OF_RANGE` — la suma de los ítems pasa de ±`Number.MAX_SAFE_INTEGER`; no se guarda nada.
+  - `422 TRANSACTION_SHARE_OUT_OF_RANGE` — la suma de las partes de los ítems (`myShare` de la fila) pasaría de ±`Number.MAX_SAFE_INTEGER`, aunque la suma de los montos esté en rango; no se guarda nada.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.
