@@ -957,6 +957,65 @@ describe("POST /v1/periods/:year/:month/transactions/:id/items", () => {
 			expectError(response, 422, "TRANSACTION_AMOUNT_OUT_OF_RANGE");
 			expect(await itemsOf(transaction.id)).toHaveLength(1);
 		});
+
+		it("answers 422 TRANSACTION_SHARE_OUT_OF_RANGE when the shares pass the largest safe integer and saves nothing", async () => {
+			const { authorization, transaction } = await setupRowWithItems([
+				{ amount: MAX_AMOUNT },
+				{ amount: -MAX_AMOUNT, shareType: "fixed", shareValue: 0 }
+			]);
+
+			const response = await postItem(
+				authorization,
+				transaction.id,
+				validItem({ amount: 2 })
+			);
+
+			expect(response.status).toBe(422);
+			expect(response.body).toEqual({
+				statusCode: 422,
+				code: "TRANSACTION_SHARE_OUT_OF_RANGE",
+				message:
+					"La suma de las partes de los ítems queda fuera del rango permitido"
+			});
+			expect(await itemsOf(transaction.id)).toHaveLength(2);
+			expect((await transactionById(transaction.id))?.amount).toBe(0);
+		});
+
+		it("answers 422 TRANSACTION_SHARE_OUT_OF_RANGE when the shares pass the smallest safe integer and saves nothing", async () => {
+			const { authorization, transaction } = await setupRowWithItems([
+				{ amount: -MAX_AMOUNT },
+				{ amount: MAX_AMOUNT, shareType: "percent", shareValue: 0 }
+			]);
+
+			const response = await postItem(
+				authorization,
+				transaction.id,
+				validItem({ amount: -1 })
+			);
+
+			expectError(response, 422, "TRANSACTION_SHARE_OUT_OF_RANGE");
+			expect(await itemsOf(transaction.id)).toHaveLength(2);
+			expect((await transactionById(transaction.id))?.amount).toBe(0);
+		});
+
+		it("accepts shares that add up to exactly the largest safe integer", async () => {
+			const { authorization, transaction } = await setupRowWithItems([
+				{ amount: MAX_AMOUNT - 1 },
+				{ amount: -MAX_AMOUNT, shareType: "fixed", shareValue: 0 }
+			]);
+
+			const response = await postItem(
+				authorization,
+				transaction.id,
+				validItem({ amount: 1 })
+			);
+
+			expect(response.status).toBe(201);
+			expect(response.body).toMatchObject({
+				amount: 0,
+				myShare: MAX_AMOUNT
+			});
+		});
 	});
 
 	describe("myShare", () => {
@@ -2428,6 +2487,29 @@ describe("PATCH /v1/periods/:year/:month/transactions/:id/items/:itemId", () => 
 				-MAX_AMOUNT
 			);
 		});
+		it("answers 422 TRANSACTION_SHARE_OUT_OF_RANGE when removing the share of an item passes the largest safe integer and changes nothing", async () => {
+			const { authorization, transaction, items } =
+				await setupRowWithItems([
+					{ amount: MAX_AMOUNT },
+					{ amount: -MAX_AMOUNT, shareType: "fixed", shareValue: 0 },
+					{ amount: 1, shareType: "percent", shareValue: 0 }
+				]);
+
+			const response = await patchItem(
+				authorization,
+				transaction.id,
+				items[2].id,
+				{ shareType: null, shareValue: null, description: "Cambio" }
+			);
+
+			expectError(response, 422, "TRANSACTION_SHARE_OUT_OF_RANGE");
+			const stored = await itemsOf(transaction.id);
+			expect(stored[2]).toMatchObject({
+				shareType: "percent",
+				shareValue: 0
+			});
+			expect(stored[2].description).not.toBe("Cambio");
+		});
 	});
 
 	describe("share", () => {
@@ -3389,6 +3471,25 @@ describe("DELETE /v1/periods/:year/:month/transactions/:id/items/:itemId", () =>
 		expect(row.amount).toBe(250);
 		expect(row.items).toHaveLength(2);
 		await expectAmountEqualsItems(transaction.id);
+	});
+
+	it("answers 422 TRANSACTION_SHARE_OUT_OF_RANGE when the shares that are left pass the largest safe integer and keeps the item", async () => {
+		const { authorization, transaction, items } = await setupRowWithItems([
+			{ amount: MAX_AMOUNT },
+			{ amount: -1 },
+			{ amount: -MAX_AMOUNT, shareType: "fixed", shareValue: 0 },
+			{ amount: 1 }
+		]);
+
+		const response = await deleteItem(
+			authorization,
+			transaction.id,
+			items[1].id
+		);
+
+		expectError(response, 422, "TRANSACTION_SHARE_OUT_OF_RANGE");
+		expect(await itemsOf(transaction.id)).toHaveLength(4);
+		expect((await transactionById(transaction.id))?.amount).toBe(0);
 	});
 
 	it("updates myShare of the row with the items that are left", async () => {
