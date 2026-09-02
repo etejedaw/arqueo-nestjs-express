@@ -33,10 +33,11 @@ export class PeriodsService {
 	async findOne(
 		userId: string,
 		year: number,
-		month: number
+		month: number,
+		manager: EntityManager = this.periodsRepository.manager
 	): Promise<Period> {
 		this.assertValid(year, month);
-		const period = await this.periodsRepository.findOne({
+		const period = await manager.findOne(Period, {
 			where: { userId, year, month }
 		});
 		if (!period) throw new PeriodNotFoundError(year, month);
