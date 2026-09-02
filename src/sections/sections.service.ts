@@ -29,8 +29,11 @@ export class SectionsService {
 		private readonly periodsService: PeriodsService
 	) {}
 
-	async findAllByPeriod(periodId: string): Promise<Section[]> {
-		return await this.sectionsRepository.find({
+	async findAllByPeriod(
+		periodId: string,
+		manager: EntityManager = this.sectionsRepository.manager
+	): Promise<Section[]> {
+		return await manager.find(Section, {
 			where: { periodId },
 			order: { sortOrder: "ASC", createdAt: "ASC" }
 		});
