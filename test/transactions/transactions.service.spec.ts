@@ -253,6 +253,27 @@ describe("TransactionsService", () => {
 				[]
 			);
 		});
+
+		it("reads through the given manager", async () => {
+			const otherManager = createManagerMock();
+			otherManager.readBuilder.getMany.mockResolvedValue([
+				buildTransaction()
+			]);
+
+			const transactions = await service.findAllByPeriod(
+				PERIOD_ID,
+				otherManager as never
+			);
+
+			expect(transactions.map(({ myShare }) => myShare)).toEqual([
+				475000
+			]);
+			expect(otherManager.createQueryBuilder).toHaveBeenCalledWith(
+				Transaction,
+				"transaction"
+			);
+			expect(manager.createQueryBuilder).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("findOne", () => {
