@@ -25,9 +25,12 @@ export class TransactionsService {
 		private readonly sectionsService: SectionsService
 	) {}
 
-	async findAllByPeriod(periodId: string): Promise<TransactionWithShare[]> {
+	async findAllByPeriod(
+		periodId: string,
+		manager: EntityManager = this.transactionsRepository.manager
+	): Promise<TransactionWithShare[]> {
 		const transactions = await this.queryByPeriod(
-			this.transactionsRepository.manager,
+			manager,
 			periodId
 		).getMany();
 
