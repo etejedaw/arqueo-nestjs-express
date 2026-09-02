@@ -3,14 +3,18 @@ import { DataSource } from "typeorm";
 
 import { PeriodsService } from "../periods/periods.service";
 import { SectionsService } from "../sections/sections.service";
+import { TransactionsService } from "../transactions/transactions.service";
+import { summarizeMonth } from "./helpers/summarize-month.helper";
 import { MonthPeriod } from "./interfaces/month-period.interface";
+import type { MonthSummary } from "./interfaces/month-summary.interface";
 
 @Injectable()
 export class MonthsService {
 	constructor(
 		private readonly dataSource: DataSource,
 		private readonly periodsService: PeriodsService,
-		private readonly sectionsService: SectionsService
+		private readonly sectionsService: SectionsService,
+		private readonly transactionsService: TransactionsService
 	) {}
 
 	async create(
@@ -41,5 +45,33 @@ export class MonthsService {
 
 			return period;
 		});
+	}
+
+	async summarize(
+		userId: string,
+		year: number,
+		month: number
+	): Promise<MonthSummary> {
+		return await this.dataSource.transaction(
+			"REPEATABLE READ",
+			async manager => {
+				const period = await this.periodsService.findOne(
+					userId,
+					year,
+					month,
+					manager
+				);
+				const sections = await this.sectionsService.findAllByPeriod(
+					period.id,
+					manager
+				);
+				const rows = await this.transactionsService.findAllByPeriod(
+					period.id,
+					manager
+				);
+
+				return summarizeMonth(sections, rows);
+			}
+		);
 	}
 }
