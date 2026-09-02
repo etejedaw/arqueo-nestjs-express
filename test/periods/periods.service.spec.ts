@@ -46,14 +46,21 @@ function createInsertBuilderMock(raw: unknown[]): InsertBuilderMock {
 
 function createRepositoryMock(insertedRows: unknown[] = [{ id: PERIOD_ID }]) {
 	const insertBuilder = createInsertBuilderMock(insertedRows);
+	const findOne = jest.fn();
 
 	return {
 		find: jest.fn(),
-		findOne: jest.fn(),
+		findOne,
 		create: jest.fn((data: Partial<Period>) => buildPeriod(data)),
 		createQueryBuilder: jest.fn(() => insertBuilder),
 		insertBuilder,
-		delete: jest.fn().mockResolvedValue({ affected: 1 })
+		delete: jest.fn().mockResolvedValue({ affected: 1 }),
+		manager: {
+			findOne: jest.fn(
+				(_entity: unknown, options: unknown) =>
+					findOne(options) as unknown
+			)
+		}
 	};
 }
 
@@ -118,6 +125,48 @@ describe("PeriodsService", () => {
 				InvalidPeriodError
 			);
 			expect(repository.findOne).not.toHaveBeenCalled();
+		});
+
+		it("reads with the default manager of the repository", async () => {
+			repository.findOne.mockResolvedValue(buildPeriod());
+
+			await service.findOne(USER_ID, 2026, 5);
+
+			expect(repository.manager.findOne).toHaveBeenCalledWith(Period, {
+				where: { userId: USER_ID, year: 2026, month: 5 }
+			});
+		});
+
+		it("reads through the given manager", async () => {
+			const period = buildPeriod();
+			const manager = { findOne: jest.fn().mockResolvedValue(period) };
+
+			await expect(
+				service.findOne(
+					USER_ID,
+					2026,
+					5,
+					manager as unknown as EntityManager
+				)
+			).resolves.toBe(period);
+			expect(manager.findOne).toHaveBeenCalledWith(Period, {
+				where: { userId: USER_ID, year: 2026, month: 5 }
+			});
+			expect(repository.findOne).not.toHaveBeenCalled();
+			expect(repository.manager.findOne).not.toHaveBeenCalled();
+		});
+
+		it("throws PeriodNotFoundError when the given manager does not find it", async () => {
+			const manager = { findOne: jest.fn().mockResolvedValue(null) };
+
+			await expect(
+				service.findOne(
+					USER_ID,
+					2026,
+					5,
+					manager as unknown as EntityManager
+				)
+			).rejects.toThrow(PeriodNotFoundError);
 		});
 	});
 
