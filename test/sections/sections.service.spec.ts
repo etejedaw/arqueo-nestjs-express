@@ -166,6 +166,32 @@ describe("SectionsService", () => {
 				order: { sortOrder: "ASC", createdAt: "ASC" }
 			});
 		});
+
+		it("reads with the default manager of the repository", async () => {
+			repository.find.mockResolvedValue([]);
+
+			await service.findAllByPeriod(PERIOD_ID);
+
+			expect(repository.manager.find).toHaveBeenCalledWith(Section, {
+				where: { periodId: PERIOD_ID },
+				order: { sortOrder: "ASC", createdAt: "ASC" }
+			});
+		});
+
+		it("reads through the given manager", async () => {
+			const sections = [buildSection()];
+			const manager = { find: jest.fn().mockResolvedValue(sections) };
+
+			await expect(
+				service.findAllByPeriod(PERIOD_ID, manager as never)
+			).resolves.toBe(sections);
+			expect(manager.find).toHaveBeenCalledWith(Section, {
+				where: { periodId: PERIOD_ID },
+				order: { sortOrder: "ASC", createdAt: "ASC" }
+			});
+			expect(repository.find).not.toHaveBeenCalled();
+			expect(repository.manager.find).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("findOne", () => {
