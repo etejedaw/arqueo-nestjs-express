@@ -14,6 +14,7 @@ import {
 	createPeriod,
 	createSection,
 	createTransaction,
+	createTransactionItem,
 	periodsOf,
 	sectionsOf,
 	usersRepository
@@ -1060,3 +1061,839 @@ describe("POST /v1/periods with unexpected input", () => {
 		});
 	});
 });
+
+describe("GET /v1/periods/:year/:month/summary", () => {
+	describe("summary", () => {
+		it("answers the summary of the month with its exact shape", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const sections = await seedSpreadsheetMonth(period.id);
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.status).toBe(200);
+			expect(response.body).toEqual({
+				sections: [
+					summaryOf(sections.sueldo, 3_278_656, 3_278_656),
+					summaryOf(sections.hogar, 1_305_990, 607_995),
+					summaryOf(sections.servicios, 45_990, 45_990),
+					summaryOf(sections.reembolsos, 80_000, 80_000),
+					summaryOf(sections.ahorro, 0, 0)
+				],
+				income: 3_278_656,
+				expenses: 607_995,
+				balance: 2_670_661
+			});
+		});
+
+		it("publishes only the fields of the summary and of each section", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			await seedSpreadsheetMonth(period.id);
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.status).toBe(200);
+			expect(keysOf(response.body)).toEqual(SUMMARY_KEYS);
+			for (const section of (response.body as SummaryBody).sections)
+				expect(keysOf(section)).toEqual(SECTION_SUMMARY_KEYS);
+		});
+
+		it("adds up each section like the rows listed for the month", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			await seedSpreadsheetMonth(period.id);
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.body).toEqual(
+				await expectedSummary(authorization, 2026, 9)
+			);
+		});
+
+		it("lists the sections in the order of the sections of the month", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			for (const sortOrder of [3, 1, 4, 0, 2])
+				await createSection(period.id, { sortOrder });
+
+			const response = await summarize(authorization, 2026, 9);
+			const listed = await api()
+				.get(`${PERIODS_PATH}/2026/9/sections`)
+				.set("Authorization", authorization);
+
+			expect(response.status).toBe(200);
+			expect(idsOf((response.body as SummaryBody).sections)).toEqual(
+				idsOf(listed.body as { id: string }[])
+			);
+		});
+
+		it("answers a month without sections with an empty list and zeros", async () => {
+			const { user, authorization } = await createUserWithSession();
+			await createPeriod(user.id, 2026, 9);
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.status).toBe(200);
+			expect(response.body).toEqual({
+				sections: [],
+				income: 0,
+				expenses: 0,
+				balance: 0
+			});
+		});
+
+		it("answers sections without rows with zeros", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const income = await createSection(period.id, {
+				type: "income",
+				sortOrder: 0
+			});
+			const expense = await createSection(period.id, { sortOrder: 1 });
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.body).toEqual({
+				sections: [summaryOf(income, 0, 0), summaryOf(expense, 0, 0)],
+				income: 0,
+				expenses: 0,
+				balance: 0
+			});
+		});
+
+		it("adds negative amounts and answers a negative balance", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const income = await createSection(period.id, {
+				type: "income",
+				sortOrder: 0
+			});
+			const expense = await createSection(period.id, {
+				sortOrder: 1,
+				shareType: "percent",
+				shareValue: 50
+			});
+			await createTransaction(income.id, { amount: -40_000 });
+			await createTransaction(expense.id, { amount: 25_001 });
+			await createTransaction(expense.id, { amount: -5 });
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.body).toEqual({
+				sections: [
+					summaryOf(income, -40_000, -40_000),
+					summaryOf(expense, 24_996, 12_498)
+				],
+				income: -40_000,
+				expenses: 12_498,
+				balance: -52_498
+			});
+		});
+
+		it("does not count the rows of another month of the same user", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const nextPeriod = await createPeriod(user.id, 2026, 10);
+			const section = await createSection(period.id, { code: "hogar" });
+			const nextSection = await createSection(nextPeriod.id, {
+				code: "hogar"
+			});
+			await createTransaction(section.id, { amount: 10_000 });
+			await createTransaction(nextSection.id, { amount: 99_000 });
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.body).toEqual({
+				sections: [summaryOf(section, 10_000, 10_000)],
+				income: 0,
+				expenses: 10_000,
+				balance: -10_000
+			});
+		});
+
+		it("answers the summary of the own month to an admin", async () => {
+			const { user, authorization } = await createUserWithSession({
+				isAdmin: true
+			});
+			const period = await createPeriod(user.id, 2026, 9);
+			const section = await createSection(period.id);
+			await createTransaction(section.id, { amount: 1_000 });
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.status).toBe(200);
+			expect(response.body).toEqual({
+				sections: [summaryOf(section, 1_000, 1_000)],
+				income: 0,
+				expenses: 1_000,
+				balance: -1_000
+			});
+		});
+
+		it("accepts a month with a leading zero", async () => {
+			const { user, authorization } = await createUserWithSession();
+			await createPeriod(user.id, 2026, 9);
+
+			const response = await summarize(authorization, 2026, "09");
+
+			expect(response.status).toBe(200);
+		});
+
+		it.each([
+			[MIN_YEAR, MIN_MONTH],
+			[MAX_YEAR, MAX_MONTH]
+		])("answers the boundary month %s-%s", async (year, month) => {
+			const { user, authorization } = await createUserWithSession();
+			await createPeriod(user.id, year, month);
+
+			const response = await summarize(authorization, year, month);
+
+			expect(response.status).toBe(200);
+		});
+	});
+
+	describe("range", () => {
+		it("answers a section whose total is exactly the largest safe integer", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const section = await createSection(period.id, {
+				countsInTotal: false
+			});
+			await createTransaction(section.id, {
+				amount: Number.MAX_SAFE_INTEGER - 1
+			});
+			await createTransaction(section.id, { amount: 1 });
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.status).toBe(200);
+			expect(response.body).toEqual({
+				sections: [
+					summaryOf(
+						section,
+						Number.MAX_SAFE_INTEGER,
+						Number.MAX_SAFE_INTEGER
+					)
+				],
+				income: 0,
+				expenses: 0,
+				balance: 0
+			});
+		});
+
+		it.each([
+			["above", 1],
+			["below", -1]
+		])(
+			"answers 422 SUMMARY_OUT_OF_RANGE for a section past the limit %s zero",
+			async (_, sign) => {
+				const { user, authorization } = await createUserWithSession();
+				const period = await createPeriod(user.id, 2026, 9);
+				const section = await createSection(period.id, {
+					countsInTotal: false
+				});
+				await createTransaction(section.id, {
+					amount: sign * Number.MAX_SAFE_INTEGER
+				});
+				await createTransaction(section.id, { amount: sign });
+
+				const response = await summarize(authorization, 2026, 9);
+
+				expectError(response, 422, "SUMMARY_OUT_OF_RANGE");
+				expect((response.body as { message: string }).message).toBe(
+					"Un total del resumen del mes queda fuera del rango permitido"
+				);
+			}
+		);
+
+		it("answers 422 SUMMARY_OUT_OF_RANGE for income past the limit made of sections within it", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const sueldo = await createSection(period.id, { type: "income" });
+			const bono = await createSection(period.id, { type: "income" });
+			await createTransaction(sueldo.id, {
+				amount: Number.MAX_SAFE_INTEGER
+			});
+			await createTransaction(bono.id, { amount: 1 });
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expectError(response, 422, "SUMMARY_OUT_OF_RANGE");
+		});
+
+		it("answers 422 SUMMARY_OUT_OF_RANGE for a balance past the limit", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const sueldo = await createSection(period.id, { type: "income" });
+			const deuda = await createSection(period.id);
+			await createTransaction(sueldo.id, {
+				amount: Number.MAX_SAFE_INTEGER
+			});
+			await createTransaction(deuda.id, { amount: -1 });
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expectError(response, 422, "SUMMARY_OUT_OF_RANGE");
+		});
+
+		it("answers the month again once the rows go back into range", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const section = await createSection(period.id);
+			await createTransaction(section.id, {
+				amount: Number.MAX_SAFE_INTEGER
+			});
+			const extra = await createTransaction(section.id, { amount: 1 });
+			expectError(
+				await summarize(authorization, 2026, 9),
+				422,
+				"SUMMARY_OUT_OF_RANGE"
+			);
+
+			const deleted = await api()
+				.delete(`${PERIODS_PATH}/2026/9/transactions/${extra.id}`)
+				.set("Authorization", authorization);
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(deleted.status).toBe(204);
+			expect(response.status).toBe(200);
+			expect((response.body as SummaryBody).expenses).toBe(
+				Number.MAX_SAFE_INTEGER
+			);
+		});
+	});
+
+	describe("session and ownership", () => {
+		it("rejects a request without a session", async () => {
+			const response = await api().get(summaryPath(2026, 9));
+
+			expectError(response, 401, "UNAUTHORIZED");
+		});
+
+		it("rejects a garbage token", async () => {
+			const response = await summarize("Bearer garbage", 2026, 9);
+
+			expectError(response, 401, "UNAUTHORIZED");
+		});
+
+		it("rejects the token of a deleted user", async () => {
+			const { user } = await createUserWithSession();
+			const authorization = bearer(await signAccessToken(user.id));
+			await testApp().get(DataSource).getRepository(User).delete(user.id);
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expectError(response, 401, "UNAUTHORIZED");
+		});
+
+		it("rejects the token of a user deactivated meanwhile", async () => {
+			const { user, authorization } = await createUserWithSession();
+			await createPeriod(user.id, 2026, 9);
+			await usersRepository().softDelete(user.id);
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expectError(response, 401, "UNAUTHORIZED");
+		});
+
+		it("answers 404 when the month does not exist", async () => {
+			const { authorization } = await createUserWithSession();
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expectError(response, 404, "PERIOD_NOT_FOUND");
+		});
+
+		it("answers 404 for the month of another user, as if it did not exist", async () => {
+			const { user } = await createUserWithSession();
+			const { authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const section = await createSection(period.id);
+			await createTransaction(section.id);
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expectError(response, 404, "PERIOD_NOT_FOUND");
+		});
+
+		it("answers 404 to an admin for the month of another user", async () => {
+			const { user } = await createUserWithSession();
+			const { authorization } = await createUserWithSession({
+				isAdmin: true
+			});
+			await createPeriod(user.id, 2026, 9);
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expectError(response, 404, "PERIOD_NOT_FOUND");
+		});
+
+		it("ignores a userId in the query string and answers the month of the token", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const { user: otherUser } = await createUserWithSession();
+			await createPeriod(user.id, 2026, 9);
+			const otherPeriod = await createPeriod(otherUser.id, 2026, 9);
+			const otherSection = await createSection(otherPeriod.id);
+			await createTransaction(otherSection.id);
+
+			const response = await api()
+				.get(summaryPath(2026, 9))
+				.query({ userId: otherUser.id })
+				.set("Authorization", authorization);
+
+			expect(response.status).toBe(200);
+			expect(response.body).toEqual({
+				sections: [],
+				income: 0,
+				expenses: 0,
+				balance: 0
+			});
+		});
+	});
+
+	describe("params", () => {
+		it.each([
+			["a year below the minimum", MIN_YEAR - 1, 6],
+			["a year above the maximum", MAX_YEAR + 1, 6],
+			["a month of zero", 2026, MIN_MONTH - 1],
+			["a month above twelve", 2026, MAX_MONTH + 1],
+			["a negative month", 2026, -1],
+			["a negative year", -2026, 6],
+			["an enormous year", "100000000000000000000", 6]
+		])("answers 400 INVALID_PERIOD for %s", async (_, year, month) => {
+			const { authorization } = await createUserWithSession();
+
+			const response = await summarize(authorization, year, month);
+
+			expectError(response, 400, "INVALID_PERIOD");
+		});
+
+		it.each([
+			["a year with letters", "abc", "6"],
+			["a month with letters", "2026", "abc"],
+			["a decimal month", "2026", "9.5"],
+			["a decimal year", "2026.5", "9"],
+			["a hexadecimal month", "2026", "0x9"],
+			["a month in exponent notation", "2026", "9e0"],
+			["a month with a trailing text", "2026", "9abc"]
+		])("answers 400 BAD_REQUEST for %s", async (_, year, month) => {
+			const { authorization } = await createUserWithSession();
+
+			const response = await summarize(authorization, year, month);
+
+			expectError(response, 400, "BAD_REQUEST");
+		});
+	});
+
+	describe("an erratic user", () => {
+		it("answers the same summary to a double click", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			await seedSpreadsheetMonth(period.id);
+
+			const responses = await Promise.all([
+				summarize(authorization, 2026, 9),
+				summarize(authorization, 2026, 9)
+			]);
+
+			expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+			expect(responses[0].body).toEqual(responses[1].body);
+		});
+
+		it("counts each row once in a single section while rows move between sections", async () => {
+			const { authorization, sections, rows } = await seedMovingMonth();
+			const allRows = rows.reduce((mask, row) => mask | row.bit, 0);
+			let round = 0;
+
+			for (const moves of MOVE_ROUNDS) {
+				round++;
+				const responses = await Promise.all([
+					summarize(authorization, 2026, 9),
+					...moves.map((target, index) =>
+						moveRow(
+							authorization,
+							rows[index].id,
+							sections[target].id
+						)
+					),
+					summarize(authorization, 2026, 9),
+					summarize(authorization, 2026, 9)
+				]);
+				const summaries = [
+					responses[0],
+					...responses.slice(1 + moves.length)
+				];
+				const patches = responses.slice(1, 1 + moves.length);
+
+				for (const patch of patches) expect(patch.status).toBe(200);
+				for (const response of summaries) {
+					expect(response.status).toBe(200);
+					const summary = response.body as SummaryBody;
+					expectSelfConsistentSummary(summary);
+					expect(idsOf(summary.sections)).toEqual(idsOf(sections));
+					const masks = summary.sections.map(
+						({ total }) => total / MOVING_UNIT
+					);
+					expect({ round, masks: overlapOf(masks) }).toEqual({
+						round,
+						masks: 0
+					});
+					expect(masks.reduce((mask, bits) => mask | bits, 0)).toBe(
+						allRows
+					);
+					for (const section of summary.sections)
+						expect(section.myShare).toBe(section.total / 2);
+				}
+			}
+
+			expect((await summarize(authorization, 2026, 9)).body).toEqual(
+				await expectedSummary(authorization, 2026, 9)
+			);
+		});
+
+		it("answers a consistent summary while rows and items are edited", async () => {
+			const { authorization, sections, rows } = await seedMovingMonth();
+
+			const responses = await Promise.all([
+				summarize(authorization, 2026, 9),
+				api()
+					.patch(`${PERIODS_PATH}/2026/9/transactions/${rows[0].id}`)
+					.set("Authorization", authorization)
+					.send({
+						amount: 777_777,
+						shareType: null,
+						shareValue: null
+					}),
+				summarize(authorization, 2026, 9),
+				api()
+					.post(
+						`${PERIODS_PATH}/2026/9/transactions/${rows[1].id}/items`
+					)
+					.set("Authorization", authorization)
+					.send({
+						description: "Pan amasado 🍞",
+						amount: 3_333,
+						date: "2026-09-15",
+						shareType: "percent",
+						shareValue: 50
+					}),
+				api()
+					.delete(`${PERIODS_PATH}/2026/9/transactions/${rows[2].id}`)
+					.set("Authorization", authorization),
+				api()
+					.post(`${PERIODS_PATH}/2026/9/transactions`)
+					.set("Authorization", authorization)
+					.send({
+						sectionId: sections[3].id,
+						description: "Bono",
+						amount: 123_457
+					}),
+				moveRow(authorization, rows[3].id, sections[2].id),
+				summarize(authorization, 2026, 9)
+			]);
+
+			expect(responses.map(({ status }) => status)).toEqual([
+				200, 200, 200, 201, 204, 201, 200, 200
+			]);
+			for (const response of [responses[0], responses[2], responses[7]])
+				expectSelfConsistentSummary(response.body as SummaryBody);
+			expect((await summarize(authorization, 2026, 9)).body).toEqual(
+				await expectedSummary(authorization, 2026, 9)
+			);
+		});
+
+		it("answers the complete summary or 404 while the month is deleted", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			await seedSpreadsheetMonth(period.id);
+			const complete = await expectedSummary(authorization, 2026, 9);
+			expect(complete.sections).toHaveLength(5);
+
+			const [first, deleted, ...others] = await Promise.all([
+				summarize(authorization, 2026, 9),
+				api()
+					.delete(`${PERIODS_PATH}/2026/9`)
+					.set("Authorization", authorization),
+				summarize(authorization, 2026, 9),
+				summarize(authorization, 2026, 9),
+				summarize(authorization, 2026, 9)
+			]);
+
+			expect(deleted.status).toBe(204);
+			for (const response of [first, ...others]) {
+				expect([200, 404]).toContain(response.status);
+				if (response.status === 404)
+					expectError(response, 404, "PERIOD_NOT_FOUND");
+				else expect(response.body).toEqual(complete);
+			}
+			expectError(
+				await summarize(authorization, 2026, 9),
+				404,
+				"PERIOD_NOT_FOUND"
+			);
+		});
+	});
+});
+
+const SUMMARY_KEYS = ["balance", "expenses", "income", "sections"];
+const SECTION_SUMMARY_KEYS = [
+	"code",
+	"countsInTotal",
+	"id",
+	"myShare",
+	"name",
+	"total",
+	"type"
+];
+const MOVING_UNIT = 1_000;
+const MOVING_ROWS = 8;
+const MOVE_ROUNDS = [
+	[1, 2, 3, 0, 1, 2, 3, 0],
+	[3, 3, 0, 1, 2, 2, 1, 0],
+	[0, 1, 1, 2, 3, 0, 0, 3],
+	[2, 0, 3, 3, 1, 1, 2, 2]
+];
+
+interface SectionSummaryBody {
+	id: string;
+	code: string;
+	name: string;
+	type: string;
+	countsInTotal: boolean;
+	total: number;
+	myShare: number;
+}
+
+interface SummaryBody {
+	sections: SectionSummaryBody[];
+	income: number;
+	expenses: number;
+	balance: number;
+}
+
+interface ListedSection {
+	id: string;
+	code: string;
+	name: string;
+	type: string;
+	countsInTotal: boolean;
+}
+
+interface ListedRow {
+	sectionId: string;
+	amount: number;
+	myShare: number;
+}
+
+interface SpreadsheetSections {
+	sueldo: Section;
+	hogar: Section;
+	servicios: Section;
+	reembolsos: Section;
+	ahorro: Section;
+}
+
+interface MovingRow {
+	id: string;
+	bit: number;
+}
+
+interface MovingMonth {
+	authorization: string;
+	sections: Section[];
+	rows: MovingRow[];
+}
+
+function summaryPath(year: number | string, month: number | string): string {
+	return `${PERIODS_PATH}/${year}/${month}/summary`;
+}
+
+function summarize(
+	authorization: string,
+	year: number | string,
+	month: number | string
+) {
+	return api()
+		.get(summaryPath(year, month))
+		.set("Authorization", authorization);
+}
+
+function moveRow(authorization: string, rowId: string, sectionId: string) {
+	return api()
+		.patch(`${PERIODS_PATH}/2026/9/transactions/${rowId}`)
+		.set("Authorization", authorization)
+		.send({ sectionId });
+}
+
+function summaryOf(
+	section: Section,
+	total: number,
+	myShare: number
+): SectionSummaryBody {
+	return {
+		id: section.id,
+		code: section.code,
+		name: section.name,
+		type: section.type,
+		countsInTotal: section.countsInTotal,
+		total,
+		myShare
+	};
+}
+
+function idsOf(entries: { id: string }[]): string[] {
+	return entries.map(({ id }) => id);
+}
+
+function overlapOf(masks: number[]): number {
+	let seen = 0;
+	let overlap = 0;
+	for (const mask of masks) {
+		overlap |= seen & mask;
+		seen |= mask;
+	}
+
+	return overlap;
+}
+
+function countedShare(sections: SectionSummaryBody[], type: string): number {
+	return sections
+		.filter(section => section.type === type && section.countsInTotal)
+		.reduce((sum, { myShare }) => sum + myShare, 0);
+}
+
+function expectSelfConsistentSummary(summary: SummaryBody): void {
+	expect(keysOf(summary)).toEqual(SUMMARY_KEYS);
+	expect(summary.income).toBe(countedShare(summary.sections, "income"));
+	expect(summary.expenses).toBe(countedShare(summary.sections, "expense"));
+	expect(summary.balance).toBe(summary.income - summary.expenses);
+}
+
+async function expectedSummary(
+	authorization: string,
+	year: number,
+	month: number
+): Promise<SummaryBody> {
+	const sectionsResponse = await api()
+		.get(`${PERIODS_PATH}/${year}/${month}/sections`)
+		.set("Authorization", authorization);
+	const rowsResponse = await api()
+		.get(`${PERIODS_PATH}/${year}/${month}/transactions`)
+		.set("Authorization", authorization);
+	const rows = rowsResponse.body as ListedRow[];
+	const sections = (sectionsResponse.body as ListedSection[]).map(
+		({ id, code, name, type, countsInTotal }) => {
+			const own = rows.filter(row => row.sectionId === id);
+			return {
+				id,
+				code,
+				name,
+				type,
+				countsInTotal,
+				total: own.reduce((sum, { amount }) => sum + amount, 0),
+				myShare: own.reduce((sum, { myShare }) => sum + myShare, 0)
+			};
+		}
+	);
+	const income = countedShare(sections, "income");
+	const expenses = countedShare(sections, "expense");
+
+	return { sections, income, expenses, balance: income - expenses };
+}
+
+async function seedSpreadsheetMonth(
+	periodId: string
+): Promise<SpreadsheetSections> {
+	const sueldo = await createSection(periodId, {
+		code: "sueldo",
+		name: "Sueldo",
+		type: "income",
+		sortOrder: 0
+	});
+	const hogar = await createSection(periodId, {
+		code: "hogar",
+		name: "Hogar",
+		type: "expense",
+		sortOrder: 1,
+		shareType: "percent",
+		shareValue: 50
+	});
+	const servicios = await createSection(periodId, {
+		code: "servicios",
+		name: "Servicios",
+		type: "expense",
+		sortOrder: 2,
+		countsInTotal: false
+	});
+	const reembolsos = await createSection(periodId, {
+		code: "reembolsos",
+		name: "Reembolsos",
+		type: "income",
+		sortOrder: 3,
+		countsInTotal: false
+	});
+	const ahorro = await createSection(periodId, {
+		code: "ahorro",
+		name: "Ahorro",
+		type: "expense",
+		sortOrder: 4
+	});
+	await createTransaction(sueldo.id, { amount: 3_278_656 });
+	await createTransaction(hogar.id, { amount: 950_000 });
+	await createTransaction(hogar.id, {
+		description: "Supermercado",
+		amount: 300_000,
+		shareType: "fixed",
+		shareValue: 100_000
+	});
+	const withItems = await createTransaction(hogar.id, {
+		description: "Feria",
+		amount: 55_990
+	});
+	await createTransactionItem(withItems.id, {
+		amount: 45_990,
+		shareType: "percent",
+		shareValue: 50
+	});
+	await createTransactionItem(withItems.id, {
+		description: "Pan",
+		amount: 10_000
+	});
+	await createTransaction(servicios.id, { amount: 45_990 });
+	await createTransaction(reembolsos.id, { amount: 80_000 });
+
+	return { sueldo, hogar, servicios, reembolsos, ahorro };
+}
+
+async function seedMovingMonth(): Promise<MovingMonth> {
+	const { user, authorization } = await createUserWithSession();
+	const period = await createPeriod(user.id, 2026, 9);
+	const sections = [
+		await createSection(period.id, {
+			sortOrder: 0,
+			shareType: "percent",
+			shareValue: 30
+		}),
+		await createSection(period.id, {
+			sortOrder: 1,
+			shareType: "fixed",
+			shareValue: 30_000
+		}),
+		await createSection(period.id, { sortOrder: 2, countsInTotal: false }),
+		await createSection(period.id, { sortOrder: 3, type: "income" })
+	];
+	const rows: MovingRow[] = [];
+	for (let index = 0; index < MOVING_ROWS; index++) {
+		const bit = 2 ** index;
+		const row = await createTransaction(sections[index % 4].id, {
+			description: `Fila ${index}`,
+			amount: bit * MOVING_UNIT,
+			shareType: "percent",
+			shareValue: 50
+		});
+		rows.push({ id: row.id, bit });
+	}
+
+	return { authorization, sections, rows };
+}
