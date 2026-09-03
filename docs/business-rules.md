@@ -27,7 +27,7 @@ Cómo lleva sus finanzas quien usa Arqueo. Son los hechos del negocio que el có
 - **Cada mes agrupa sus montos en secciones de ingreso o de egreso, y lo que cambia en un mes no debe reescribir los anteriores.** Por eso las secciones son de cada mes: cambiar el nombre o la configuración de una sección afecta solo ese mes y los que se creen copiándolo después.
 - **Una misma sección tiene que poder seguirse a lo largo de los meses, aunque cambie de nombre.** Por eso cada sección tiene un código que la une con la del mismo código en otros meses: sale del nombre al crearla y no cambia al renombrarla, para que un cambio de nombre no corte su historia. Al crear una sección, quien la crea elige con cuál de los meses anteriores se conecta, o la deja como una sección nueva aunque se llame igual que otra.
 - **Dejar de usar una sección es no tenerla en los meses siguientes.** Por eso no se archiva: se quita de los meses en que ya no va, y crearla de nuevo con el mismo código la reconecta con su historia.
-- **Algunos gastos ya vienen incluidos en otro pago**, como las suscripciones que se cargan a una tarjeta cuyo pago ya se anota como egreso. Por eso una sección puede no sumar al total de egresos: su subtotal se ve, pero no se cuenta dos veces. Lo mismo pasa con las compras en cuotas que vienen en el pago de la tarjeta: quien las anota registra el pago de la tarjeta ya descontadas, y el sistema no lo concilia.
+- **Algunos montos ya vienen incluidos en otro que se cuenta**, como las suscripciones que se cargan a una tarjeta cuyo pago ya se anota como egreso. Por eso una sección, de ingreso o de egreso por igual, puede no sumar al total: su subtotal se ve, pero no se cuenta dos veces. Lo mismo pasa con las compras en cuotas que vienen en el pago de la tarjeta: quien las anota registra el pago de la tarjeta ya descontadas, y el sistema no lo concilia.
 
 ## Los montos y la parte de cada uno
 
@@ -45,4 +45,5 @@ Cómo lleva sus finanzas quien usa Arqueo. Son los hechos del negocio que el có
 
 ## El resumen del mes
 
-- **El balance del mes es lo que entra menos lo que sale, contando solo lo que le toca a cada uno.** Los ingresos suman la parte propia de las secciones de ingreso, los egresos suman la parte propia de las secciones de egreso que cuentan en el total, y el balance es la diferencia. Los totales se calculan al consultar y no se guardan, para que nunca queden desfasados de sus filas.
+- **El balance del mes es lo que entra menos lo que sale, contando solo lo que le toca a cada uno.** Los ingresos suman la parte propia de las secciones de ingreso que cuentan en el total, los egresos suman la parte propia de las secciones de egreso que cuentan en el total, y el balance es la diferencia. Los totales se calculan al consultar y no se guardan, para que nunca queden desfasados de sus filas.
+- **Un total del resumen tiene que poder mostrarse exacto.** Por eso, si alguno de los totales o del balance quedaría fuera del rango de enteros que se representan sin perder precisión, el resumen se rechaza en vez de mostrar una cifra aproximada.
