@@ -1,0 +1,65 @@
+info:
+  name: Get Period Summary
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/summary"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Get Period Summary
+
+  Devuelve el resumen de un mes: el total y la parte propia de cada sección, los ingresos, los egresos y el balance. Los totales se calculan al consultar, no se guardan.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("periods:read")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `periods:read`. El rol `user` y el rol `admin` lo tienen, a través de `periods:manage`.
+
+  ## Path params
+  - `year` (int) — año del mes, de 2000 a 2100. En la colección es `{{YEAR}}`, que setea `Create Period`.
+  - `month` (int) — mes, de 1 a 12. En la colección es `{{MONTH}}`, que setea `Create Period`.
+
+  ## Response 200
+  ```json
+  {
+    "sections": [
+      {
+        "id": "<uuid>",
+        "code": "hogar",
+        "name": "Hogar",
+        "type": "expense",
+        "countsInTotal": true,
+        "total": 950000,
+        "myShare": 475000
+      }
+    ],
+    "income": 3278656,
+    "expenses": 2726867,
+    "balance": 551789
+  }
+  ```
+
+  - `sections` — todas las secciones del mes, en su orden. Las que no tienen filas salen con `total` y `myShare` en 0. `total` es la suma de los montos reales de sus filas y `myShare` la suma de la parte propia.
+  - `income` — suma de `myShare` de las secciones de ingreso que cuentan en el total (`countsInTotal`).
+  - `expenses` — suma de `myShare` de las secciones de egreso que cuentan en el total.
+  - `balance` — `income - expenses`.
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `400 BAD_REQUEST` — `year` o `month` no son enteros escritos en decimal (`abc`, `9.5`, `0x9` o `9e0`).
+  - `400 INVALID_PERIOD` — `year` o `month` están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
+  - `404 PERIOD_NOT_FOUND` — no existe el mes (mensaje `El mes no existe`), o es de otro usuario.
+  - `422 SUMMARY_OUT_OF_RANGE` — alguno de los números de la respuesta pasa de ±`Number.MAX_SAFE_INTEGER`. Mensaje: `Un total del resumen del mes queda fuera del rango permitido`.
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.
