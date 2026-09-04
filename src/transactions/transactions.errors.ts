@@ -8,7 +8,7 @@ export class TransactionNotFoundError extends DomainError {
 	readonly code = "TRANSACTION_NOT_FOUND";
 
 	constructor(readonly transactionId: string) {
-		super("El movimiento no existe");
+		super("The transaction does not exist");
 	}
 }
 
@@ -16,7 +16,7 @@ export class TransactionItemNotFoundError extends DomainError {
 	readonly code = "TRANSACTION_ITEM_NOT_FOUND";
 
 	constructor(readonly itemId: string) {
-		super("El ítem no existe");
+		super("The item does not exist");
 	}
 }
 
@@ -24,7 +24,7 @@ export class TransactionAmountFromItemsError extends DomainError {
 	readonly code = "TRANSACTION_AMOUNT_FROM_ITEMS";
 
 	constructor(readonly transactionId: string) {
-		super("El monto de un movimiento con ítems es la suma de sus ítems");
+		super("The amount of a transaction with items is the sum of its items");
 	}
 }
 
@@ -32,7 +32,7 @@ export class TransactionAmountOutOfRangeError extends DomainError {
 	readonly code = "TRANSACTION_AMOUNT_OUT_OF_RANGE";
 
 	constructor(readonly transactionId: string) {
-		super("La suma de los ítems queda fuera del rango permitido");
+		super("The sum of the items is out of the allowed range");
 	}
 }
 
@@ -40,9 +40,7 @@ export class TransactionShareOutOfRangeError extends DomainError {
 	readonly code = "TRANSACTION_SHARE_OUT_OF_RANGE";
 
 	constructor(readonly transactionId: string) {
-		super(
-			"La suma de las partes de los ítems queda fuera del rango permitido"
-		);
+		super("The sum of the item shares is out of the allowed range");
 	}
 }
 
@@ -53,7 +51,7 @@ export class InvalidShareError extends DomainError {
 		readonly shareType: ShareType | null,
 		readonly shareValue: number | null
 	) {
-		super("La parte no es válida para ese tipo de reparto");
+		super("The share is not valid for that share type");
 	}
 }
 

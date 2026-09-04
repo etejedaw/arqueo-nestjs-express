@@ -21,45 +21,44 @@ describe("transactions errors", () => {
 			error: new TransactionNotFoundError(TRANSACTION_ID),
 			statusCode: 404,
 			code: "TRANSACTION_NOT_FOUND",
-			message: "El movimiento no existe"
+			message: "The transaction does not exist"
 		},
 		{
 			error: new TransactionItemNotFoundError(ITEM_ID),
 			statusCode: 404,
 			code: "TRANSACTION_ITEM_NOT_FOUND",
-			message: "El ítem no existe"
+			message: "The item does not exist"
 		},
 		{
 			error: new TransactionAmountFromItemsError(TRANSACTION_ID),
 			statusCode: 409,
 			code: "TRANSACTION_AMOUNT_FROM_ITEMS",
 			message:
-				"El monto de un movimiento con ítems es la suma de sus ítems"
+				"The amount of a transaction with items is the sum of its items"
 		},
 		{
 			error: new TransactionAmountOutOfRangeError(TRANSACTION_ID),
 			statusCode: 422,
 			code: "TRANSACTION_AMOUNT_OUT_OF_RANGE",
-			message: "La suma de los ítems queda fuera del rango permitido"
+			message: "The sum of the items is out of the allowed range"
 		},
 		{
 			error: new TransactionShareOutOfRangeError(TRANSACTION_ID),
 			statusCode: 422,
 			code: "TRANSACTION_SHARE_OUT_OF_RANGE",
-			message:
-				"La suma de las partes de los ítems queda fuera del rango permitido"
+			message: "The sum of the item shares is out of the allowed range"
 		},
 		{
 			error: new InvalidShareError("percent", 150),
 			statusCode: 422,
 			code: "INVALID_SHARE",
-			message: "La parte no es válida para ese tipo de reparto"
+			message: "The share is not valid for that share type"
 		},
 		{
 			error: new InvalidShareError(null, 50),
 			statusCode: 422,
 			code: "INVALID_SHARE",
-			message: "La parte no es válida para ese tipo de reparto"
+			message: "The share is not valid for that share type"
 		}
 	])(
 		"answers $code with status $statusCode and its Spanish message",

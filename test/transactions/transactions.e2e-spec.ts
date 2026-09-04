@@ -2010,7 +2010,7 @@ describe("POST /v1/periods/:year/:month/transactions", () => {
 			expect(response.body).toEqual({
 				statusCode: 422,
 				code: "INVALID_SHARE",
-				message: "La parte no es válida para ese tipo de reparto"
+				message: "The share is not valid for that share type"
 			});
 		});
 
@@ -3431,7 +3431,7 @@ describe("PATCH /v1/periods/:year/:month/transactions/:id", () => {
 				statusCode: 409,
 				code: "TRANSACTION_AMOUNT_FROM_ITEMS",
 				message:
-					"El monto de un movimiento con ítems es la suma de sus ítems"
+					"The amount of a transaction with items is the sum of its items"
 			});
 		});
 

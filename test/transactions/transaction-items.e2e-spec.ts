@@ -912,7 +912,7 @@ describe("POST /v1/periods/:year/:month/transactions/:id/items", () => {
 			expect(response.body).toEqual({
 				statusCode: 422,
 				code: "TRANSACTION_AMOUNT_OUT_OF_RANGE",
-				message: "La suma de los ítems queda fuera del rango permitido"
+				message: "The sum of the items is out of the allowed range"
 			});
 			expect(await itemsOf(transaction.id)).toHaveLength(1);
 			expect((await transactionById(transaction.id))?.amount).toBe(
@@ -975,7 +975,7 @@ describe("POST /v1/periods/:year/:month/transactions/:id/items", () => {
 				statusCode: 422,
 				code: "TRANSACTION_SHARE_OUT_OF_RANGE",
 				message:
-					"La suma de las partes de los ítems queda fuera del rango permitido"
+					"The sum of the item shares is out of the allowed range"
 			});
 			expect(await itemsOf(transaction.id)).toHaveLength(2);
 			expect((await transactionById(transaction.id))?.amount).toBe(0);
@@ -1180,7 +1180,7 @@ describe("POST /v1/periods/:year/:month/transactions/:id/items", () => {
 			expect(response.body).toEqual({
 				statusCode: 422,
 				code: "INVALID_SHARE",
-				message: "La parte no es válida para ese tipo de reparto"
+				message: "The share is not valid for that share type"
 			});
 		});
 
