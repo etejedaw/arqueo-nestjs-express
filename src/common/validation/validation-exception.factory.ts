@@ -7,7 +7,7 @@ import {
 	VALIDATION_MESSAGES
 } from "./validation-messages";
 
-export const VALIDATION_FAILED_MESSAGE = "Revisa los datos ingresados";
+export const VALIDATION_FAILED_MESSAGE = "Check the data you entered";
 
 export function validationExceptionFactory(
 	errors: ValidationError[]

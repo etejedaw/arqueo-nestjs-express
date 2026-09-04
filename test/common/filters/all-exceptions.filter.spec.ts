@@ -21,7 +21,7 @@ const PASSWORD_HASH = "$2b$04$hash-que-no-debe-salir";
 const INTERNAL_ERROR = {
 	statusCode: 500,
 	code: "INTERNAL_ERROR",
-	message: "Ocurrió un error inesperado. Intenta de nuevo más tarde"
+	message: "An unexpected error occurred. Please try again later"
 };
 
 function hostCapturing() {
@@ -88,43 +88,43 @@ describe("AllExceptionsFilter", () => {
 			new BadRequestException(),
 			400,
 			"BAD_REQUEST",
-			"La solicitud no es válida"
+			"The request is not valid"
 		],
 		[
 			new UnauthorizedException(),
 			401,
 			"UNAUTHORIZED",
-			"Tu sesión expiró o no es válida. Vuelve a ingresar"
+			"Your session has expired or is invalid. Please log in again"
 		],
 		[
 			new ForbiddenException(),
 			403,
 			"FORBIDDEN",
-			"No tienes permiso para realizar esta acción"
+			"You do not have permission to perform this action"
 		],
 		[
 			new NotFoundException(),
 			404,
 			"NOT_FOUND",
-			"No se encontró lo que buscas"
+			"The requested resource was not found"
 		],
 		[
 			new PayloadTooLargeException(),
 			413,
 			"PAYLOAD_TOO_LARGE",
-			"La información enviada es demasiado grande"
+			"The request body is too large"
 		],
 		[
 			new UnsupportedMediaTypeException(),
 			415,
 			"UNSUPPORTED_MEDIA_TYPE",
-			"La información debe enviarse en formato JSON"
+			"The request body must be sent as JSON"
 		],
 		[
 			new ThrottlerException(),
 			429,
 			"TOO_MANY_REQUESTS",
-			"Demasiados intentos. Espera un momento y vuelve a intentar"
+			"Too many attempts. Wait a moment and try again"
 		]
 	])(
 		"answers %p with status %i and code %s",
@@ -148,8 +148,8 @@ describe("AllExceptionsFilter", () => {
 		const { status, json } = catchWithFilter(
 			new UnprocessableEntityException({
 				code: "VALIDATION_FAILED",
-				message: "Revisa los datos ingresados",
-				details: [{ field: "name", messages: ["Es obligatorio"] }]
+				message: "Check the data you entered",
+				details: [{ field: "name", messages: ["Is required"] }]
 			})
 		);
 
@@ -157,8 +157,8 @@ describe("AllExceptionsFilter", () => {
 		expect(json).toHaveBeenCalledWith({
 			statusCode: 422,
 			code: "VALIDATION_FAILED",
-			message: "Revisa los datos ingresados",
-			details: [{ field: "name", messages: ["Es obligatorio"] }]
+			message: "Check the data you entered",
+			details: [{ field: "name", messages: ["Is required"] }]
 		});
 	});
 
@@ -171,7 +171,7 @@ describe("AllExceptionsFilter", () => {
 		expect(json).toHaveBeenCalledWith({
 			statusCode: 400,
 			code: "BAD_REQUEST",
-			message: "La solicitud no es válida"
+			message: "The request is not valid"
 		});
 	});
 
@@ -184,7 +184,7 @@ describe("AllExceptionsFilter", () => {
 		expect(json).toHaveBeenCalledWith({
 			statusCode: 413,
 			code: "PAYLOAD_TOO_LARGE",
-			message: "La información enviada es demasiado grande"
+			message: "The request body is too large"
 		});
 	});
 
@@ -197,7 +197,7 @@ describe("AllExceptionsFilter", () => {
 		expect(json).toHaveBeenCalledWith({
 			statusCode: 406,
 			code: "NOT_ACCEPTABLE",
-			message: "La solicitud no es válida"
+			message: "The request is not valid"
 		});
 	});
 

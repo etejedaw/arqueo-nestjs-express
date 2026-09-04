@@ -50,7 +50,7 @@ export function expectUnknownFields(
 	for (const field of fields)
 		expect(detailsOf(response)).toContainEqual({
 			field,
-			messages: ["Este campo no está permitido"]
+			messages: ["This field is not allowed"]
 		});
 }
 

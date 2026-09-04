@@ -15,7 +15,7 @@ import type { ClientHttpError } from "./client-http-error.interface";
 import { sendError } from "./send-error";
 import { toLoggableError } from "./to-loggable-error";
 
-const BAD_REQUEST_MESSAGE = "La solicitud no es válida";
+const BAD_REQUEST_MESSAGE = "The request is not valid";
 
 const HTTP_ERRORS: Partial<Record<number, ErrorBody>> = {
 	[HttpStatus.BAD_REQUEST]: {
@@ -24,34 +24,34 @@ const HTTP_ERRORS: Partial<Record<number, ErrorBody>> = {
 	},
 	[HttpStatus.UNAUTHORIZED]: {
 		code: "UNAUTHORIZED",
-		message: "Tu sesión expiró o no es válida. Vuelve a ingresar"
+		message: "Your session has expired or is invalid. Please log in again"
 	},
 	[HttpStatus.FORBIDDEN]: {
 		code: "FORBIDDEN",
-		message: "No tienes permiso para realizar esta acción"
+		message: "You do not have permission to perform this action"
 	},
 	[HttpStatus.NOT_FOUND]: {
 		code: "NOT_FOUND",
-		message: "No se encontró lo que buscas"
+		message: "The requested resource was not found"
 	},
 	[HttpStatus.PAYLOAD_TOO_LARGE]: {
 		code: "PAYLOAD_TOO_LARGE",
-		message: "La información enviada es demasiado grande"
+		message: "The request body is too large"
 	},
 	[HttpStatus.UNSUPPORTED_MEDIA_TYPE]: {
 		code: "UNSUPPORTED_MEDIA_TYPE",
-		message: "La información debe enviarse en formato JSON"
+		message: "The request body must be sent as JSON"
 	},
 	[HttpStatus.TOO_MANY_REQUESTS]: {
 		code: "TOO_MANY_REQUESTS",
-		message: "Demasiados intentos. Espera un momento y vuelve a intentar"
+		message: "Too many attempts. Wait a moment and try again"
 	}
 };
 
 const INTERNAL_ERROR: ErrorResponse = {
 	statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
 	code: "INTERNAL_ERROR",
-	message: "Ocurrió un error inesperado. Intenta de nuevo más tarde"
+	message: "An unexpected error occurred. Please try again later"
 };
 
 @Catch()

@@ -16,7 +16,7 @@ describe("validationExceptionFactory", () => {
 		expect(exception.getStatus()).toBe(422);
 		expect(exception.getResponse()).toEqual({
 			code: "VALIDATION_FAILED",
-			message: "Revisa los datos ingresados",
+			message: "Check the data you entered",
 			details: []
 		});
 	});
@@ -32,11 +32,11 @@ describe("validationExceptionFactory", () => {
 
 		expect(exception.getResponse()).toMatchObject({
 			details: [
-				{ field: "name", messages: ["Es obligatorio"] },
-				{ field: "email", messages: ["Debe ser un email válido"] },
+				{ field: "name", messages: ["Is required"] },
+				{ field: "email", messages: ["Must be a valid email"] },
 				{
 					field: "isAdmin",
-					messages: ["Este campo no está permitido"]
+					messages: ["This field is not allowed"]
 				}
 			]
 		});
@@ -48,7 +48,7 @@ describe("validationExceptionFactory", () => {
 		]);
 
 		expect(exception.getResponse()).toMatchObject({
-			details: [{ field: "code", messages: ["No es un valor válido"] }]
+			details: [{ field: "code", messages: ["Is not a valid value"] }]
 		});
 	});
 });

@@ -27,7 +27,7 @@ describe("Content-Type of requests with a body", () => {
 		expect(response.body).toEqual({
 			statusCode: 415,
 			code: "UNSUPPORTED_MEDIA_TYPE",
-			message: "La información debe enviarse en formato JSON"
+			message: "The request body must be sent as JSON"
 		});
 		expect(await periodsOf(user.id)).toEqual([]);
 	});

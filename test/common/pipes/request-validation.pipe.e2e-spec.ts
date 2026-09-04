@@ -38,19 +38,19 @@ describe("validation errors of the request body", () => {
 		expect(response.body).toEqual({
 			statusCode: 422,
 			code: "VALIDATION_FAILED",
-			message: "Revisa los datos ingresados",
-			details: [{ field: "name", messages: ["Es obligatorio"] }]
+			message: "Check the data you entered",
+			details: [{ field: "name", messages: ["Is required"] }]
 		});
 	});
 
 	it.each([
-		["missing", undefined, "Es obligatorio"],
-		["empty", "", "Es obligatorio"],
-		["only spaces", "   ", "Es obligatorio"],
-		["null", null, "Es obligatorio"],
-		["a number", 123, "Debe ser texto"],
-		["an array", ["Ana"], "Debe ser texto"],
-		["too long", "a".repeat(81), "Es demasiado largo"]
+		["missing", undefined, "Is required"],
+		["empty", "", "Is required"],
+		["only spaces", "   ", "Is required"],
+		["null", null, "Is required"],
+		["a number", 123, "Must be text"],
+		["an array", ["Ana"], "Must be text"],
+		["too long", "a".repeat(81), "Is too long"]
 	])("answers a name %s with a single message", async (_, name, message) => {
 		const response = await postUser(validUser({ name }));
 
@@ -67,9 +67,9 @@ describe("validation errors of the request body", () => {
 
 		expectValidationError(response, ["name", "email", "isAdmin"]);
 		expect(detailsOf(response)).toEqual([
-			{ field: "name", messages: ["Es obligatorio"] },
-			{ field: "email", messages: ["Debe ser un email válido"] },
-			{ field: "isAdmin", messages: ["Debe ser verdadero o falso"] }
+			{ field: "name", messages: ["Is required"] },
+			{ field: "email", messages: ["Must be a valid email"] },
+			{ field: "isAdmin", messages: ["Must be true or false"] }
 		]);
 		expect(await usersRepository().count()).toBe(1);
 	});
@@ -96,8 +96,11 @@ describe("validation errors of the request body", () => {
 			.send({ year: "2026", month: 13 });
 
 		expect(detailsOf(response)).toEqual([
-			{ field: "year", messages: ["Debe ser un número entero"] },
-			{ field: "month", messages: ["Es mayor que el máximo permitido"] }
+			{ field: "year", messages: ["Must be an integer"] },
+			{
+				field: "month",
+				messages: ["Is greater than the maximum allowed"]
+			}
 		]);
 	});
 });

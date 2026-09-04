@@ -69,10 +69,10 @@ describe("RequestValidationPipe", () => {
 	it("answers 422 with a single message per field", async () => {
 		await expect(validationErrorOf({ pages: "3" })).resolves.toEqual({
 			code: "VALIDATION_FAILED",
-			message: "Revisa los datos ingresados",
+			message: "Check the data you entered",
 			details: [
-				{ field: "title", messages: ["Es obligatorio"] },
-				{ field: "pages", messages: ["Debe ser un número entero"] }
+				{ field: "title", messages: ["Is required"] },
+				{ field: "pages", messages: ["Must be an integer"] }
 			]
 		});
 	});
@@ -82,7 +82,7 @@ describe("RequestValidationPipe", () => {
 			validationErrorOf({ title: "Hola", pages: 3, isAdmin: true })
 		).resolves.toMatchObject({
 			details: [
-				{ field: "isAdmin", messages: ["Este campo no está permitido"] }
+				{ field: "isAdmin", messages: ["This field is not allowed"] }
 			]
 		});
 	});
@@ -90,8 +90,8 @@ describe("RequestValidationPipe", () => {
 	it("reports the required fields of a body that is an empty array", async () => {
 		await expect(validationErrorOf([])).resolves.toMatchObject({
 			details: [
-				{ field: "title", messages: ["Es obligatorio"] },
-				{ field: "pages", messages: ["Debe ser un número entero"] }
+				{ field: "title", messages: ["Is required"] },
+				{ field: "pages", messages: ["Must be an integer"] }
 			]
 		});
 	});
@@ -101,7 +101,7 @@ describe("RequestValidationPipe", () => {
 			validationErrorOf([], { type: "body", metatype: OptionalNoteDto })
 		).resolves.toEqual({
 			code: "VALIDATION_FAILED",
-			message: "Revisa los datos ingresados",
+			message: "Check the data you entered",
 			details: []
 		});
 	});
@@ -115,7 +115,7 @@ describe("RequestValidationPipe", () => {
 
 			await expect(validationErrorOf(body)).resolves.toMatchObject({
 				details: [
-					{ field: key, messages: ["Este campo no está permitido"] }
+					{ field: key, messages: ["This field is not allowed"] }
 				]
 			});
 		}
@@ -128,7 +128,7 @@ describe("RequestValidationPipe", () => {
 			details: [
 				{
 					field: "title",
-					messages: ["Tiene un carácter que no se puede guardar"]
+					messages: ["Contains a character that cannot be saved"]
 				}
 			]
 		});

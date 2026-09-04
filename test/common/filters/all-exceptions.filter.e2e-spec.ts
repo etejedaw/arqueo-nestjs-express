@@ -39,7 +39,8 @@ describe("error responses of the whole API", () => {
 		expect(response.body).toEqual({
 			statusCode: 401,
 			code: "UNAUTHORIZED",
-			message: "Tu sesión expiró o no es válida. Vuelve a ingresar"
+			message:
+				"Your session has expired or is invalid. Please log in again"
 		});
 	});
 
@@ -54,7 +55,7 @@ describe("error responses of the whole API", () => {
 		expect(response.body).toEqual({
 			statusCode: 403,
 			code: "FORBIDDEN",
-			message: "No tienes permiso para realizar esta acción"
+			message: "You do not have permission to perform this action"
 		});
 	});
 
@@ -65,7 +66,7 @@ describe("error responses of the whole API", () => {
 		expect(response.body).toEqual({
 			statusCode: 404,
 			code: "NOT_FOUND",
-			message: "No se encontró lo que buscas"
+			message: "The requested resource was not found"
 		});
 	});
 
@@ -92,7 +93,7 @@ describe("error responses of the whole API", () => {
 		expect(response.body).toEqual({
 			statusCode: 400,
 			code: "BAD_REQUEST",
-			message: "La solicitud no es válida"
+			message: "The request is not valid"
 		});
 	});
 
@@ -109,7 +110,7 @@ describe("error responses of the whole API", () => {
 			expect(response.body).toEqual({
 				statusCode: 400,
 				code: "BAD_REQUEST",
-				message: "La solicitud no es válida"
+				message: "The request is not valid"
 			});
 		}
 	);
@@ -137,7 +138,7 @@ describe("error responses of the whole API", () => {
 		expect(response.body).toEqual({
 			statusCode: 404,
 			code: "PERIOD_NOT_FOUND",
-			message: "El mes no existe"
+			message: "The month does not exist"
 		});
 	});
 
@@ -155,7 +156,7 @@ describe("error responses of the whole API", () => {
 		expect(response.body).toEqual({
 			statusCode: 500,
 			code: "INTERNAL_ERROR",
-			message: "Ocurrió un error inesperado. Intenta de nuevo más tarde"
+			message: "An unexpected error occurred. Please try again later"
 		});
 		expect(JSON.stringify(response.body)).not.toContain("10.0.0.5");
 	});
@@ -191,8 +192,7 @@ describe("error response of the request limit", () => {
 		expect(response.body).toEqual({
 			statusCode: 429,
 			code: "TOO_MANY_REQUESTS",
-			message:
-				"Demasiados intentos. Espera un momento y vuelve a intentar"
+			message: "Too many attempts. Wait a moment and try again"
 		});
 	});
 });

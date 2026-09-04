@@ -8,7 +8,7 @@ class RecordNotFoundError extends DomainError {
 	readonly code = "RECORD_NOT_FOUND";
 
 	constructor() {
-		super("El registro no existe");
+		super("The record does not exist");
 	}
 }
 
@@ -16,7 +16,7 @@ class DuplicateRecordError extends DomainError {
 	readonly code = "DUPLICATE_RECORD";
 
 	constructor() {
-		super("El registro ya existe");
+		super("The record already exists");
 	}
 }
 
@@ -53,7 +53,7 @@ describe("createErrorsFilter", () => {
 		expect(response.json).toHaveBeenCalledWith({
 			statusCode: 404,
 			code: "RECORD_NOT_FOUND",
-			message: "El registro no existe"
+			message: "The record does not exist"
 		});
 	});
 
@@ -66,7 +66,7 @@ describe("createErrorsFilter", () => {
 		expect(response.json).toHaveBeenCalledWith({
 			statusCode: 409,
 			code: "DUPLICATE_RECORD",
-			message: "El registro ya existe"
+			message: "The record already exists"
 		});
 	});
 
