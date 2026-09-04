@@ -18,20 +18,20 @@ describe("users errors", () => {
 			error: new UserNotFoundError(USER_ID),
 			statusCode: 404,
 			code: "USER_NOT_FOUND",
-			message: "El usuario no existe"
+			message: "The user does not exist"
 		},
 		{
 			error: new EmailAlreadyInUseError(EMAIL),
 			statusCode: 409,
 			code: "EMAIL_ALREADY_IN_USE",
-			message: "Ya existe un usuario con ese email"
+			message: "A user with that email already exists"
 		},
 		{
 			error: new LastAdminError(USER_ID),
 			statusCode: 409,
 			code: "LAST_ADMIN",
 			message:
-				"No se puede dejar la instancia sin un administrador activo"
+				"The instance cannot be left without an active administrator"
 		}
 	])(
 		"answers $code with status $statusCode and its Spanish message",

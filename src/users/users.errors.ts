@@ -7,7 +7,7 @@ export class UserNotFoundError extends DomainError {
 	readonly code = "USER_NOT_FOUND";
 
 	constructor(readonly userId: string) {
-		super("El usuario no existe");
+		super("The user does not exist");
 	}
 }
 
@@ -15,7 +15,7 @@ export class EmailAlreadyInUseError extends DomainError {
 	readonly code = "EMAIL_ALREADY_IN_USE";
 
 	constructor(readonly email: string) {
-		super("Ya existe un usuario con ese email");
+		super("A user with that email already exists");
 	}
 }
 
@@ -23,7 +23,7 @@ export class LastAdminError extends DomainError {
 	readonly code = "LAST_ADMIN";
 
 	constructor(readonly userId: string) {
-		super("No se puede dejar la instancia sin un administrador activo");
+		super("The instance cannot be left without an active administrator");
 	}
 }
 
