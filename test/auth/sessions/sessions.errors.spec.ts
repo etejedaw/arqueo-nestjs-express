@@ -14,13 +14,15 @@ describe("sessions errors", () => {
 			error: new InvalidRefreshTokenError(),
 			statusCode: 401,
 			code: "INVALID_REFRESH_TOKEN",
-			message: "Tu sesión expiró o no es válida. Vuelve a ingresar"
+			message:
+				"Your session has expired or is invalid. Please log in again"
 		},
 		{
 			error: new RefreshTokenAlreadyRotatedError(),
 			statusCode: 409,
 			code: "REFRESH_TOKEN_ALREADY_ROTATED",
-			message: "Tu sesión ya se renovó en otra pestaña. Intenta de nuevo"
+			message:
+				"Your session was already renewed in another tab. Please try again"
 		}
 	])(
 		"answers $code with status $statusCode and its Spanish message",

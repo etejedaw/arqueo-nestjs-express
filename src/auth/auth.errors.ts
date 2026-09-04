@@ -7,7 +7,7 @@ export class InvalidCredentialsError extends DomainError {
 	readonly code = "INVALID_CREDENTIALS";
 
 	constructor() {
-		super("El email o la contraseña no son correctos");
+		super("The email or password is incorrect");
 	}
 }
 

@@ -7,7 +7,7 @@ export class InvalidRefreshTokenError extends DomainError {
 	readonly code = "INVALID_REFRESH_TOKEN";
 
 	constructor() {
-		super("Tu sesión expiró o no es válida. Vuelve a ingresar");
+		super("Your session has expired or is invalid. Please log in again");
 	}
 }
 
@@ -15,7 +15,9 @@ export class RefreshTokenAlreadyRotatedError extends DomainError {
 	readonly code = "REFRESH_TOKEN_ALREADY_ROTATED";
 
 	constructor() {
-		super("Tu sesión ya se renovó en otra pestaña. Intenta de nuevo");
+		super(
+			"Your session was already renewed in another tab. Please try again"
+		);
 	}
 }
 

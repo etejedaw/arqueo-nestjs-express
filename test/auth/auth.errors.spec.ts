@@ -13,7 +13,7 @@ describe("auth errors", () => {
 			error: new InvalidCredentialsError(),
 			statusCode: 401,
 			code: "INVALID_CREDENTIALS",
-			message: "El email o la contraseña no son correctos"
+			message: "The email or password is incorrect"
 		}
 	])(
 		"answers $code with status $statusCode and its Spanish message",

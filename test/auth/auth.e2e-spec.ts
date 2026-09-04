@@ -28,7 +28,7 @@ const CODES_PATH = "/v1/sections/codes";
 const ADMIN_USERS_PATH = "/v1/admin/users";
 const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
 const ADA_EMAIL = "ada@arqueo.local";
-const INVALID_CREDENTIALS_MESSAGE = "El email o la contraseña no son correctos";
+const INVALID_CREDENTIALS_MESSAGE = "The email or password is incorrect";
 const MAX_BCRYPT_BYTES = 72;
 const MAX_EMAIL_LOCAL_PART_LENGTH = 64;
 const OVERSIZED_BODY_PASSWORD_LENGTH = 200_000;
@@ -1024,7 +1024,8 @@ describe("session guard on GET /v1/users/me", () => {
 		expect(response.body).toEqual({
 			statusCode: 401,
 			code: "UNAUTHORIZED",
-			message: "Tu sesión expiró o no es válida. Vuelve a ingresar"
+			message:
+				"Your session has expired or is invalid. Please log in again"
 		});
 	});
 
@@ -1415,7 +1416,7 @@ describe("permissions guard", () => {
 			expect(response.body).toEqual({
 				statusCode: 403,
 				code: "FORBIDDEN",
-				message: "No tienes permiso para realizar esta acción"
+				message: "You do not have permission to perform this action"
 			});
 		});
 
