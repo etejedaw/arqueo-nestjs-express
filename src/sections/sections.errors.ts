@@ -7,7 +7,7 @@ export class SectionNotFoundError extends DomainError {
 	readonly code = "SECTION_NOT_FOUND";
 
 	constructor(readonly sectionId: string) {
-		super("La sección no existe");
+		super("The section does not exist");
 	}
 }
 
@@ -15,7 +15,7 @@ export class SectionCodeAlreadyInUseError extends DomainError {
 	readonly code = "SECTION_CODE_ALREADY_IN_USE";
 
 	constructor(readonly sectionCode: string) {
-		super("Ya hay una sección con ese código en este mes");
+		super("A section with that code already exists in this month");
 	}
 }
 
@@ -23,7 +23,7 @@ export class SectionNotEmptyError extends DomainError {
 	readonly code = "SECTION_NOT_EMPTY";
 
 	constructor(readonly sectionId: string) {
-		super("La sección tiene movimientos y no se puede borrar");
+		super("The section has transactions and cannot be deleted");
 	}
 }
 
@@ -34,7 +34,7 @@ export class InvalidShareError extends DomainError {
 		readonly shareType: string,
 		readonly shareValue: number
 	) {
-		super("La parte no es válida para ese tipo de reparto");
+		super("The share is not valid for that share type");
 	}
 }
 

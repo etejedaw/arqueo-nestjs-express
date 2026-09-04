@@ -19,25 +19,25 @@ describe("sections errors", () => {
 			error: new SectionNotFoundError(SECTION_ID),
 			statusCode: 404,
 			code: "SECTION_NOT_FOUND",
-			message: "La sección no existe"
+			message: "The section does not exist"
 		},
 		{
 			error: new SectionCodeAlreadyInUseError(SECTION_CODE),
 			statusCode: 409,
 			code: "SECTION_CODE_ALREADY_IN_USE",
-			message: "Ya hay una sección con ese código en este mes"
+			message: "A section with that code already exists in this month"
 		},
 		{
 			error: new SectionNotEmptyError(SECTION_ID),
 			statusCode: 409,
 			code: "SECTION_NOT_EMPTY",
-			message: "La sección tiene movimientos y no se puede borrar"
+			message: "The section has transactions and cannot be deleted"
 		},
 		{
 			error: new InvalidShareError("percent", 150),
 			statusCode: 422,
 			code: "INVALID_SHARE",
-			message: "La parte no es válida para ese tipo de reparto"
+			message: "The share is not valid for that share type"
 		}
 	])(
 		"answers $code with status $statusCode and its Spanish message",
