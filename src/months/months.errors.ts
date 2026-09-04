@@ -7,7 +7,7 @@ export class SummaryOutOfRangeError extends DomainError {
 	readonly code = "SUMMARY_OUT_OF_RANGE";
 
 	constructor() {
-		super("Un total del resumen del mes queda fuera del rango permitido");
+		super("A total in the month summary is out of the allowed range");
 	}
 }
 

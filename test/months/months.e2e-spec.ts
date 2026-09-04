@@ -1302,7 +1302,7 @@ describe("GET /v1/periods/:year/:month/summary", () => {
 
 				expectError(response, 422, "SUMMARY_OUT_OF_RANGE");
 				expect((response.body as { message: string }).message).toBe(
-					"Un total del resumen del mes queda fuera del rango permitido"
+					"A total in the month summary is out of the allowed range"
 				);
 			}
 		);

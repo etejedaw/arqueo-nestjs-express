@@ -11,7 +11,7 @@ describe("months errors", () => {
 	it("answers SUMMARY_OUT_OF_RANGE with status 422 and its Spanish message", () => {
 		const error = new SummaryOutOfRangeError();
 		const message =
-			"Un total del resumen del mes queda fuera del rango permitido";
+			"A total in the month summary is out of the allowed range";
 
 		const { status, json } = catchWith(new MonthsErrorsFilter(), error);
 
