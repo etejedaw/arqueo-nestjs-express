@@ -10,7 +10,7 @@ export class PeriodNotFoundError extends DomainError {
 		readonly year: number,
 		readonly month: number
 	) {
-		super("El mes no existe");
+		super("The month does not exist");
 	}
 }
 
@@ -21,7 +21,7 @@ export class PeriodAlreadyExistsError extends DomainError {
 		readonly year: number,
 		readonly month: number
 	) {
-		super("Ese mes ya existe");
+		super("That month already exists");
 	}
 }
 
@@ -32,7 +32,7 @@ export class InvalidPeriodError extends DomainError {
 		readonly year: number,
 		readonly month: number
 	) {
-		super("El mes está fuera del rango permitido");
+		super("The month is out of the allowed range");
 	}
 }
 

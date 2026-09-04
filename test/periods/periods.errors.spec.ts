@@ -18,19 +18,19 @@ describe("periods errors", () => {
 			error: new PeriodNotFoundError(YEAR, MONTH),
 			statusCode: 404,
 			code: "PERIOD_NOT_FOUND",
-			message: "El mes no existe"
+			message: "The month does not exist"
 		},
 		{
 			error: new PeriodAlreadyExistsError(YEAR, MONTH),
 			statusCode: 409,
 			code: "PERIOD_ALREADY_EXISTS",
-			message: "Ese mes ya existe"
+			message: "That month already exists"
 		},
 		{
 			error: new InvalidPeriodError(YEAR, MONTH),
 			statusCode: 400,
 			code: "INVALID_PERIOD",
-			message: "El mes está fuera del rango permitido"
+			message: "The month is out of the allowed range"
 		}
 	])(
 		"answers $code with status $statusCode and its Spanish message",
