@@ -63,14 +63,14 @@ utils/       → funciones puras sin reglas de negocio que solo usa el módulo; 
 
 ## Errores
 
-Toda respuesta de error tiene la forma `{ statusCode, code, message, details? }`, con `code` estable para que el frontend decida qué hacer y `message` en español listo para mostrar.
+Toda respuesta de error tiene la forma `{ statusCode, code, message, details? }`, con `code` estable para que el frontend decida qué hacer y `message` en inglés listo para mostrar.
 
 - **El service lanza una subclase de `DomainError`** (`src/common/errors/domain.error.ts`) con su `code` y su mensaje. No sabe de status HTTP.
 - **Cada módulo mapea sus errores en `<módulo>.errors.ts`** con `createErrorsFilter([[ErrorClass, HttpStatus]])` y lo registra como `APP_FILTER` en su módulo. La coincidencia es por `instanceof`, así que una subclase hereda el status de su padre.
-- **`AllExceptionsFilter`** cubre el resto: las `HttpException` de Nest salen con un `code` y un mensaje en español por status, y cualquier otra excepción sale como error interno y queda en el log.
+- **`AllExceptionsFilter`** cubre el resto: las `HttpException` de Nest salen con un `code` y un mensaje en inglés por status, y cualquier otra excepción sale como error interno y queda en el log.
 - **Content-Type:** cualquier request con body y un `Content-Type` distinto de `application/json`, con o sin `charset`, se rechaza. Un request sin body, como `PATCH /admin/users/:id/deactivate`, no se toca.
-- **Errores de validación:** `422`, con `details: [{ field, messages }]` y mensajes en español (`src/common/validation/`). Cada campo trae un solo mensaje: el pipe corta en el primer error de cada campo (`stopAtFirstError`). Siguen en `400` los errores anteriores al DTO: un JSON mal formado y un parámetro de ruta inválido.
-- **Los decoradores de validación de un campo se evalúan de abajo hacia arriba**, así que el chequeo más básico va al final, justo sobre `@IsOptional()`: `@MaxLength()`, `@IsString()`, `@IsNotEmpty()`. Un campo que falta responde `Es obligatorio` y no `Debe ser texto` ni el largo máximo. Un decorador compuesto con `applyDecorators` evalúa los suyos en el orden en que los recibe.
+- **Errores de validación:** `422`, con `details: [{ field, messages }]` y mensajes en inglés (`src/common/validation/`). Cada campo trae un solo mensaje: el pipe corta en el primer error de cada campo (`stopAtFirstError`). Siguen en `400` los errores anteriores al DTO: un JSON mal formado y un parámetro de ruta inválido.
+- **Los decoradores de validación de un campo se evalúan de abajo hacia arriba**, así que el chequeo más básico va al final, justo sobre `@IsOptional()`: `@MaxLength()`, `@IsString()`, `@IsNotEmpty()`. Un campo que falta responde `Is required` y no `Must be text` ni el largo máximo. Un decorador compuesto con `applyDecorators` evalúa los suyos en el orden en que los recibe.
 - **Unicidad sin interpretar errores de Postgres:** el service consulta antes de escribir si el valor está libre, y el insert usa `orIgnore()` (`ON CONFLICT DO NOTHING`); si no inserta, lanza el error de dominio. Así una carrera entre dos requests responde el `409` del dominio y no un `500`, sin que el service lea códigos ni nombres de constraints, que lo atarían a la base. La constraint queda como red de seguridad.
 
 ## Validación y serialización
