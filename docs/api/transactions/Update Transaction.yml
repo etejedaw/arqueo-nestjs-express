@@ -89,7 +89,7 @@ docs: |-
   - `404 SECTION_NOT_FOUND` — `sectionId` no es una sección de ese mes.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
   - `409 TRANSACTION_AMOUNT_FROM_ITEMS` — la fila tiene ítems y el `amount` enviado es distinto del actual.
-  - `422 VALIDATION_FAILED` — body inválido según el DTO, con las mismas causas que en `Create Transaction` (aquí ningún campo es obligatorio). Responde `details: [{ field, messages }]` con un solo mensaje en español por campo.
+  - `422 VALIDATION_FAILED` — body inválido según el DTO, con las mismas causas que en `Create Transaction` (aquí ningún campo es obligatorio). Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
   - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
   - `422 INVALID_SHARE` — la parte que queda (la enviada más la que ya tenía la fila) tiene solo uno de `shareType` y `shareValue`, o con `percent` el `shareValue` es mayor que 100.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

@@ -66,6 +66,6 @@ docs: |-
   - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
   - `409 PERIOD_ALREADY_EXISTS` — el mes ya existe para el usuario.
-  - `422 VALIDATION_FAILED` — body inválido según el DTO: `year` o `month` ausentes, no enteros o fuera de rango, o campos extra no permitidos. Responde `details: [{ field, messages }]` con un solo mensaje en español por campo.
+  - `422 VALIDATION_FAILED` — body inválido según el DTO: `year` o `month` ausentes, no enteros o fuera de rango, o campos extra no permitidos. Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
   - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

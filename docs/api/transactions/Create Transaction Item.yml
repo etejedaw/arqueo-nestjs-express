@@ -107,7 +107,7 @@ docs: |-
   - `400 BAD_REQUEST` — `id` no es un uuid válido.
   - `404 TRANSACTION_NOT_FOUND` — no existe el movimiento en ese mes, o es de otro usuario.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
-  - `422 VALIDATION_FAILED` — body inválido según el DTO: `description`, `amount` o `date` ausentes, `description` vacía, sin letras ni números o de más de 200 caracteres, `amount` no entero o fuera de rango, `date` que no es `YYYY-MM-DD` o no existe en el calendario, `shareType` fuera de `percent` y `fixed`, `shareValue` negativo o no entero, o campos extra no permitidos. Responde `details: [{ field, messages }]` con un solo mensaje en español por campo.
+  - `422 VALIDATION_FAILED` — body inválido según el DTO: `description`, `amount` o `date` ausentes, `description` vacía, sin letras ni números o de más de 200 caracteres, `amount` no entero o fuera de rango, `date` que no es `YYYY-MM-DD` o no existe en el calendario, `shareType` fuera de `percent` y `fixed`, `shareValue` negativo o no entero, o campos extra no permitidos. Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
   - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
   - `422 INVALID_SHARE` — `shareType` y `shareValue` no vienen los dos con valor o los dos en `null`, o con `percent` el `shareValue` es mayor que 100.
   - `422 TRANSACTION_AMOUNT_OUT_OF_RANGE` — la suma de los ítems pasa de ±`Number.MAX_SAFE_INTEGER`; no se guarda nada.

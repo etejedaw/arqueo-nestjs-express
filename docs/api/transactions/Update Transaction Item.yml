@@ -99,7 +99,7 @@ docs: |-
   - `404 TRANSACTION_NOT_FOUND` — no existe el movimiento en ese mes, o es de otro usuario.
   - `404 TRANSACTION_ITEM_NOT_FOUND` — el ítem no es de ese movimiento.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
-  - `422 VALIDATION_FAILED` — body inválido según el DTO, con las mismas causas que en `Create Transaction Item` (aquí ningún campo es obligatorio). Responde `details: [{ field, messages }]` con un solo mensaje en español por campo.
+  - `422 VALIDATION_FAILED` — body inválido según el DTO, con las mismas causas que en `Create Transaction Item` (aquí ningún campo es obligatorio). Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
   - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
   - `422 INVALID_SHARE` — la parte que queda (la enviada más la que ya tenía el ítem) tiene solo uno de `shareType` y `shareValue`, o con `percent` el `shareValue` es mayor que 100.
   - `422 TRANSACTION_AMOUNT_OUT_OF_RANGE` — la suma de los ítems pasa de ±`Number.MAX_SAFE_INTEGER`; no se guarda nada.

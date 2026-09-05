@@ -60,6 +60,6 @@ docs: |-
   - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
   - `400 BAD_REQUEST` — `year` o `month` no son enteros escritos en decimal (`abc`, `9.5`, `0x9` o `9e0`).
   - `400 INVALID_PERIOD` — `year` o `month` están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
-  - `404 PERIOD_NOT_FOUND` — no existe el mes (mensaje `El mes no existe`), o es de otro usuario.
-  - `422 SUMMARY_OUT_OF_RANGE` — alguno de los números de la respuesta pasa de ±`Number.MAX_SAFE_INTEGER`. Mensaje: `Un total del resumen del mes queda fuera del rango permitido`.
+  - `404 PERIOD_NOT_FOUND` — no existe el mes (mensaje `The month does not exist`), o es de otro usuario.
+  - `422 SUMMARY_OUT_OF_RANGE` — alguno de los números de la respuesta pasa de ±`Number.MAX_SAFE_INTEGER`. Mensaje: `A total in the month summary is out of the allowed range`.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

@@ -101,7 +101,7 @@ docs: |-
   - `404 PERIOD_NOT_FOUND` — no existe el mes, o es de otro usuario.
   - `404 SECTION_NOT_FOUND` — `sectionId` no es una sección de ese mes.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
-  - `422 VALIDATION_FAILED` — body inválido según el DTO: `sectionId`, `description` o `amount` ausentes, `sectionId` que no es uuid, `description` vacía, sin letras ni números o de más de 200 caracteres, `amount` no entero o fuera de rango, `shareType` fuera de `percent` y `fixed`, `shareValue` negativo o no entero, `paid` no booleano, `notes` de más de 2000 caracteres, `sortOrder` negativo, no entero o mayor que 2147483647, o campos extra no permitidos (incluido `paidAt`). Responde `details: [{ field, messages }]` con un solo mensaje en español por campo.
+  - `422 VALIDATION_FAILED` — body inválido según el DTO: `sectionId`, `description` o `amount` ausentes, `sectionId` que no es uuid, `description` vacía, sin letras ni números o de más de 200 caracteres, `amount` no entero o fuera de rango, `shareType` fuera de `percent` y `fixed`, `shareValue` negativo o no entero, `paid` no booleano, `notes` de más de 2000 caracteres, `sortOrder` negativo, no entero o mayor que 2147483647, o campos extra no permitidos (incluido `paidAt`). Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
   - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
   - `422 INVALID_SHARE` — `shareType` y `shareValue` no vienen los dos con valor o los dos en `null`, o con `percent` el `shareValue` es mayor que 100.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.
