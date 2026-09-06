@@ -51,11 +51,13 @@ docs: |-
   {
     "id": "<uuid>",
     "name": "Ada King",
-    "email": "ada@arqueo.local"
+    "email": "ada@arqueo.local",
+    "role": "user"
   }
   ```
 
-  Devuelve el perfil ya actualizado, con el mismo `UserResponse` que `Get Me`.
+  Devuelve el perfil ya actualizado, con el mismo `UserResponse` que `Get Me`,
+  incluido el `role` de la sesión.
   Usa `UsersService.update`, el mismo que el admin, así que corre dentro de su
   transacción y solo sobre usuarios activos.
 

@@ -32,13 +32,19 @@ docs: |-
   {
     "id": "<uuid>",
     "name": "Ada Lovelace",
-    "email": "ada@arqueo.local"
+    "email": "ada@arqueo.local",
+    "role": "user"
   }
   ```
 
   La respuesta pasa por `@Serialize(UserResponse)` (el de `users/responses`):
-  solo salen `id`, `name` y `email`, sin envolver en `data`. No incluye
-  `isAdmin` ni el hash bcrypt.
+  solo salen `id`, `name`, `email` y `role`, sin envolver en `data`. No
+  incluye `isAdmin` ni el hash bcrypt.
+
+  `role` es `user` o `admin`, y el frontend lo usa para decidir qué pantallas
+  muestra. No viaja en el token, que solo lleva `sub`: el guard lo calcula al
+  cargar al usuario en cada request, así que un cambio de rol hecho por el
+  admin se ve en la request siguiente sin volver a loguearse.
 
   Lleva `@Auth("profile:read")`, un permiso que tienen todos los roles, así que
   en la práctica alcanza con tener sesión. `@Auth()` aplica `JwtAuthGuard`, que
