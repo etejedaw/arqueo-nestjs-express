@@ -34,7 +34,8 @@ describe("CurrentUser", () => {
 			id: "3f1c2a9e-6b1d-4c3e-9a7f-2d5e8b0c4a11",
 			name: "Ada Lovelace",
 			email: "ada@arqueo.local",
-			isAdmin: false
+			isAdmin: false,
+			role: "user"
 		};
 
 		expect(currentUserFactory()(undefined, buildContext({ user }))).toBe(

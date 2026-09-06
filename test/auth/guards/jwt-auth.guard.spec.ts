@@ -72,8 +72,20 @@ describe("JwtAuthGuard", () => {
 			id: USER_ID,
 			name: "Ada Lovelace",
 			email: "ada@arqueo.local",
-			isAdmin: false
+			isAdmin: false,
+			role: "user"
 		});
+	});
+
+	it("attaches the admin role when the user is an admin", async () => {
+		usersService.findById.mockResolvedValue(
+			Object.assign(buildUser(), { isAdmin: true })
+		);
+		const request = withAuthorization(`Bearer ${ACCESS_TOKEN}`);
+
+		await guard.canActivate(buildContext(request));
+
+		expect(request.user).toMatchObject({ isAdmin: true, role: "admin" });
 	});
 
 	it("leaves the password hash and the timestamps out of the request user", async () => {
@@ -85,7 +97,8 @@ describe("JwtAuthGuard", () => {
 			"email",
 			"id",
 			"isAdmin",
-			"name"
+			"name",
+			"role"
 		]);
 	});
 
