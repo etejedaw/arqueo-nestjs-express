@@ -1,6 +1,6 @@
-import { AuthUser } from "./interfaces/auth-user.interface";
 import { Permission, Resource } from "./types/permission.type";
 import { Role } from "./types/role.type";
+import { RoleHolder } from "./types/role-holder.type";
 
 export const PERMISSIONS_KEY = "permissions";
 
@@ -17,7 +17,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
 	admin: [...USER_PERMISSIONS, "users:manage"]
 };
 
-export function roleOf(user: Pick<AuthUser, "isAdmin">): Role {
+export function roleOf(user: RoleHolder): Role {
 	return user.isAdmin ? "admin" : "user";
 }
 
@@ -35,7 +35,7 @@ export function hasPermissions(
 }
 
 export function can(
-	user: Pick<AuthUser, "isAdmin">,
+	user: RoleHolder,
 	required: readonly Permission[]
 ): boolean {
 	return hasPermissions(ROLE_PERMISSIONS[roleOf(user)], required);
