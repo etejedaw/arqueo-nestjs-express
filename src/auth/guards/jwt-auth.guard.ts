@@ -10,6 +10,7 @@ import { Request } from "express";
 
 import { UserNotFoundError } from "../../users/users.errors";
 import { UsersService } from "../../users/users.service";
+import { roleOf } from "../auth.permissions";
 import { AuthUser } from "../interfaces/auth-user.interface";
 import { AuthenticatedRequest } from "../interfaces/authenticated-request.interface";
 import { JwtPayload } from "../interfaces/jwt-payload.interface";
@@ -59,7 +60,8 @@ export class JwtAuthGuard implements CanActivate {
 				id: user.id,
 				name: user.name,
 				email: user.email,
-				isAdmin: user.isAdmin
+				isAdmin: user.isAdmin,
+				role: roleOf(user)
 			};
 		} catch (error) {
 			if (error instanceof UserNotFoundError)
