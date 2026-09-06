@@ -132,11 +132,12 @@ describe("POST /v1/auth/login", () => {
 			const me = await meRequest(bearer(tokenOf(login.body)));
 
 			expect(me.status).toBe(200);
-			expect(keysOf(me.body)).toEqual(["email", "id", "name"]);
+			expect(keysOf(me.body)).toEqual(["email", "id", "name", "role"]);
 			expect(me.body).toEqual({
 				id: ada.id,
 				name: "Ada Lovelace",
-				email: ADA_EMAIL
+				email: ADA_EMAIL,
+				role: "user"
 			});
 		});
 
@@ -1013,7 +1014,8 @@ describe("session guard on GET /v1/users/me", () => {
 		expect(response.body).toEqual({
 			id: user.id,
 			name: user.name,
-			email: user.email
+			email: user.email,
+			role: "user"
 		});
 	});
 

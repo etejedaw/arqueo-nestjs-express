@@ -25,7 +25,7 @@ import {
 const ME_PATH = "/v1/users/me";
 const PASSWORD_PATH = "/v1/users/me/password";
 const LOGIN_PATH = "/v1/auth/login";
-const USER_RESPONSE_KEYS = ["email", "id", "name"];
+const USER_RESPONSE_KEYS = ["email", "id", "name", "role"];
 const MAX_NAME_LENGTH = 80;
 const NEW_PASSWORD = "Arriendo475000";
 const WRONG_SECRET = "another-secret-that-is-not-the-app-one";
@@ -110,12 +110,13 @@ describe("GET /v1/users/me", () => {
 		expect(response.body).toEqual({
 			id: user.id,
 			name: "Ada Lovelace",
-			email: "ada@arqueo.test"
+			email: "ada@arqueo.test",
+			role: "user"
 		});
 		expect(keysOf(response.body)).toEqual(USER_RESPONSE_KEYS);
 	});
 
-	it("does not expose the role, the password or any other column of an admin", async () => {
+	it("returns the admin role of an admin without the password or any other column", async () => {
 		const { authorization } = await createUserWithSession({
 			isAdmin: true
 		});
@@ -125,6 +126,7 @@ describe("GET /v1/users/me", () => {
 			.set("Authorization", authorization);
 
 		expect(response.status).toBe(200);
+		expect(response.body).toMatchObject({ role: "admin" });
 		expect(keysOf(response.body)).toEqual(USER_RESPONSE_KEYS);
 		expect(JSON.stringify(response.body)).not.toContain("$2");
 	});
@@ -255,7 +257,8 @@ describe("GET /v1/users/me with unexpected input", () => {
 		expect(response.body).toEqual({
 			id: user.id,
 			name: user.name,
-			email: user.email
+			email: user.email,
+			role: "user"
 		});
 	});
 
@@ -322,7 +325,8 @@ describe("GET /v1/users/me with unexpected input", () => {
 		expect(response.body).toEqual({
 			id: user.id,
 			name: "Renamed By Admin",
-			email: "renamed@arqueo.test"
+			email: "renamed@arqueo.test",
+			role: "user"
 		});
 	});
 
@@ -349,7 +353,23 @@ describe("GET /v1/users/me with unexpected input", () => {
 		expect(allowed.status).toBe(200);
 	});
 
-	it("keeps showing the profile without the role after the admin removes it", async () => {
+	it("shows the admin role right after the admin grants it", async () => {
+		const { user, authorization } = await createUserWithSession();
+		await api()
+			.patch(`${ADMIN_USERS_PATH}/${user.id}`)
+			.set("Authorization", await adminAuthorization())
+			.send({ isAdmin: true })
+			.expect(200);
+
+		const response = await api()
+			.get(ME_PATH)
+			.set("Authorization", authorization);
+
+		expect(response.status).toBe(200);
+		expect(response.body).toMatchObject({ role: "admin" });
+	});
+
+	it("shows the user role right after the admin removes the admin role", async () => {
 		const { user, authorization } = await createUserWithSession({
 			isAdmin: true
 		});
@@ -364,6 +384,7 @@ describe("GET /v1/users/me with unexpected input", () => {
 			.set("Authorization", authorization);
 
 		expect(response.status).toBe(200);
+		expect(response.body).toMatchObject({ role: "user" });
 		expect(keysOf(response.body)).toEqual(USER_RESPONSE_KEYS);
 	});
 });
@@ -384,10 +405,29 @@ describe("PATCH /v1/users/me", () => {
 		expect(response.body).toEqual({
 			id: user.id,
 			name: "Ada King",
-			email: "ada@arqueo.test"
+			email: "ada@arqueo.test",
+			role: "user"
 		});
 		expect(keysOf(response.body)).toEqual(USER_RESPONSE_KEYS);
 		expect((await storedUser(user.id)).name).toBe("Ada King");
+	});
+
+	it("returns the admin role of an admin who changes the name", async () => {
+		const { authorization } = await createUserWithSession({
+			isAdmin: true
+		});
+
+		const response = await api()
+			.patch(ME_PATH)
+			.set("Authorization", authorization)
+			.send({ name: "Ada King" });
+
+		expect(response.status).toBe(200);
+		expect(response.body).toMatchObject({
+			name: "Ada King",
+			role: "admin"
+		});
+		expect(keysOf(response.body)).toEqual(USER_RESPONSE_KEYS);
 	});
 
 	it("trims the spaces around the name before saving it", async () => {
@@ -580,7 +620,8 @@ describe("PATCH /v1/users/me", () => {
 		expect(response.body).toEqual({
 			id: user.id,
 			name: "Original",
-			email: "same@arqueo.test"
+			email: "same@arqueo.test",
+			role: "user"
 		});
 	});
 
