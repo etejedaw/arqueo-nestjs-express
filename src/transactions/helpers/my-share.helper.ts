@@ -5,6 +5,7 @@ import type { TransactionItemWithShare } from "../interfaces/transaction-item-wi
 import type { TransactionSection } from "../interfaces/transaction-section.interface";
 import type { TransactionWithShare } from "../interfaces/transaction-with-share.interface";
 import type { ShareType } from "../types/share-type.type";
+import type { ShareableItem } from "../types/shareable-item.type";
 
 const MAX_PERCENT = 100;
 const PERCENT_BASE = 100n;
@@ -31,15 +32,13 @@ export function calculateItemShare({
 	amount,
 	shareType,
 	shareValue
-}: Pick<TransactionItem, "amount" | "shareType" | "shareValue">): number {
+}: ShareableItem): number {
 	if (shareType === null || shareValue === null) return amount;
 
 	return calculateShare(amount, shareType, shareValue);
 }
 
-export function totalItemShare(
-	items: Pick<TransactionItem, "amount" | "shareType" | "shareValue">[]
-): bigint {
+export function totalItemShare(items: ShareableItem[]): bigint {
 	return items.reduce(
 		(total, item) => total + BigInt(calculateItemShare(item)),
 		0n
