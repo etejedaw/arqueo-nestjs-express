@@ -10,7 +10,7 @@ import {
 	validateSync
 } from "class-validator";
 
-type ExpiresIn = NonNullable<JwtModuleOptions["signOptions"]>["expiresIn"];
+import { ExpiresIn } from "./expires-in.type";
 
 const EXPIRES_IN = /^\d+(?:ms|s|m|h|d|w|y)?$/;
 
