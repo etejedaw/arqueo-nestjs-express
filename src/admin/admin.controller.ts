@@ -17,6 +17,7 @@ import { User } from "../users/entities/user.entity";
 import { AdminService } from "./admin.service";
 import { CreateUserDto } from "./dto/create-user.dto";
 import { UpdateUserDto } from "./dto/update-user.dto";
+import { GeneratedPassword } from "./interfaces/generated-password.interface";
 import { CreatedUserResponse } from "./responses/created-user.response";
 import { UserResponse } from "./responses/user.response";
 
@@ -71,7 +72,7 @@ export class AdminController {
 	@Post(":id/reset-password")
 	async resetPassword(
 		@Param("id", ParseUUIDPipe) id: string
-	): Promise<{ password: string }> {
+	): Promise<GeneratedPassword> {
 		const password = await this.adminService.resetPassword(id);
 		return { password };
 	}
