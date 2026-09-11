@@ -23,13 +23,15 @@ describe("PasswordPolicy", () => {
 		"abcdefgh",
 		"12345678",
 		"Arriendo475000",
-		"A1b2C3d4E5"
+		"A1b2C3d4E5",
+		"abcdefgh1234567"
 	])("accepts the alphanumeric password %p", async password => {
 		expect(await isAccepted(password)).toBe(true);
 	});
 
 	it.each([
 		["shorter than 8 characters", "9f3a0c7"],
+		["longer than 15 characters", "abcdefgh12345678"],
 		["empty", ""],
 		["with spaces", "abcd efgh"],
 		["with a hyphen", "arriendo-marzo"],
