@@ -51,6 +51,36 @@ describe("authConfig", () => {
 		expect(() => authConfig()).toThrow("Invalid auth env config");
 	});
 
+	it("falls back to the development secret in test", () => {
+		process.env.NODE_ENV = "test";
+
+		expect(authConfig().secret).toBe(DEFAULT_ACCESS_SECRET);
+	});
+
+	it("takes a private secret in prod", () => {
+		process.env.NODE_ENV = "prod";
+		process.env.JWT_ACCESS_SECRET = "a real secret";
+
+		expect(authConfig().secret).toBe("a real secret");
+	});
+
+	it("throws in prod when the secret is not defined", () => {
+		process.env.NODE_ENV = "prod";
+
+		expect(() => authConfig()).toThrow(
+			"JWT_ACCESS_SECRET must be set to a private value when NODE_ENV is prod"
+		);
+	});
+
+	it("throws in prod when the secret is the default one", () => {
+		process.env.NODE_ENV = "prod";
+		process.env.JWT_ACCESS_SECRET = DEFAULT_ACCESS_SECRET;
+
+		expect(() => authConfig()).toThrow(
+			"JWT_ACCESS_SECRET must be set to a private value when NODE_ENV is prod"
+		);
+	});
+
 	it("throws when the secret is defined but empty", () => {
 		process.env.JWT_ACCESS_SECRET = "";
 

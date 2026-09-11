@@ -16,11 +16,16 @@ const EXPIRES_IN = /^\d+(?:ms|s|m|h|d|w|y)?$/;
 
 const MS_PER_DAY = 86_400_000;
 
+const DEFAULT_ACCESS_SECRET = "arqueo-dev-access-secret";
+
 class AuthConfig {
 	@Expose()
 	@IsString()
 	@IsNotEmpty()
-	JWT_ACCESS_SECRET = "arqueo-dev-access-secret";
+	JWT_ACCESS_SECRET = DEFAULT_ACCESS_SECRET;
+
+	@Expose()
+	NODE_ENV?: string;
 
 	@Expose()
 	@Matches(EXPIRES_IN)
@@ -60,6 +65,14 @@ export default registerAs("auth", (): JwtModuleOptions => {
 	const errors = validateSync(authConfig);
 	if (errors.length > 0)
 		throw new Error(`Invalid auth env config: ${errors.toString()}`);
+
+	if (
+		authConfig.NODE_ENV === "prod" &&
+		authConfig.JWT_ACCESS_SECRET === DEFAULT_ACCESS_SECRET
+	)
+		throw new Error(
+			"Invalid auth env config: JWT_ACCESS_SECRET must be set to a private value when NODE_ENV is prod, the default secret is public"
+		);
 
 	return {
 		secret: authConfig.JWT_ACCESS_SECRET,
