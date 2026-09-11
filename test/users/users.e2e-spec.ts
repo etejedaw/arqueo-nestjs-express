@@ -16,6 +16,7 @@ import {
 	usersRepository
 } from "../helpers/factories.helper";
 import {
+	detailsOf,
 	expectError,
 	expectUnknownFields,
 	expectValidationError,
@@ -1304,7 +1305,7 @@ describe("PATCH /v1/users/me/password", () => {
 		["exactly 8 characters", "abcd1234"],
 		["only digits", "12345678"],
 		["upper and lower case letters", "ArriendoMarzo"],
-		["many characters", "a1".repeat(30)]
+		["exactly 15 characters", "abcdefgh1234567"]
 	])(
 		"accepts a password with %s and lets the user log in",
 		async (_case, password) => {
@@ -1324,6 +1325,8 @@ describe("PATCH /v1/users/me/password", () => {
 	it.each([
 		["a single character", "x"],
 		["7 characters", "abc1234"],
+		["16 characters", "abcdefgh12345678"],
+		["many characters", "a1".repeat(30)],
 		["a hyphen", "arriendo-marzo"],
 		["only symbols", "!!!!!!!!"]
 	])(
@@ -1344,6 +1347,22 @@ describe("PATCH /v1/users/me/password", () => {
 			);
 		}
 	);
+
+	it("rejects a password of 16 characters with a message in English", async () => {
+		const user = await createUserWithPassword();
+		const authorization = bearer(await signAccessToken(user.id));
+
+		const response = await api()
+			.patch(PASSWORD_PATH)
+			.set("Authorization", authorization)
+			.send({ password: "abcdefgh12345678" });
+
+		expectValidationError(response, ["password"]);
+		expect(detailsOf(response)).toContainEqual({
+			field: "password",
+			messages: ["Is too long"]
+		});
+	});
 
 	it("rejects a missing password", async () => {
 		const user = await createUserWithPassword();
@@ -1458,7 +1477,7 @@ describe("PATCH /v1/users/me/password with unexpected input", () => {
 		it("never answers a server error when two changes run at the same time", async () => {
 			const user = await createUserWithPassword();
 			const authorization = bearer(await signAccessToken(user.id));
-			const passwords = ["FirstNewPassword1", "SecondNewPassword2"];
+			const passwords = ["FirstPassword1", "SecondPassword2"];
 
 			const responses = await Promise.all(
 				passwords.map(
