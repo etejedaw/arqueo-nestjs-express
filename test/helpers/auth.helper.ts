@@ -16,19 +16,27 @@ export function bearer(accessToken: string): string {
 	return `Bearer ${accessToken}`;
 }
 
+const MS_PER_SECOND = 1_000;
+
 interface AccessTokenOptions {
 	expiresIn?: number;
 	secret?: string;
+	issuedAt?: Date;
 }
 
 export async function signAccessToken(
 	userId: string,
-	{ expiresIn, secret }: AccessTokenOptions = {}
+	{ expiresIn, secret, issuedAt }: AccessTokenOptions = {}
 ): Promise<string> {
 	return await testApp()
 		.get(JwtService)
 		.signAsync(
-			{ sub: userId },
+			{
+				sub: userId,
+				...(issuedAt === undefined
+					? {}
+					: { iat: Math.floor(issuedAt.getTime() / MS_PER_SECOND) })
+			},
 			{
 				...(expiresIn === undefined ? {} : { expiresIn }),
 				...(secret === undefined ? {} : { secret })
