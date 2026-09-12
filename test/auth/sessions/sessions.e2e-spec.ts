@@ -1,3 +1,4 @@
+import { JwtService } from "@nestjs/jwt";
 import type { Response, Test } from "supertest";
 import { DataSource, Repository } from "typeorm";
 
@@ -33,6 +34,10 @@ const PARALLEL_LOGINS = 3;
 const EPOCH = new Date(0);
 const ADA_EMAIL = "ada@arqueo.local";
 const JOURNEY_ADMIN_EMAIL = "grace@arqueo.local";
+const NEW_PASSWORD = "Arriendo475000";
+const MS_PER_SECOND = 1_000;
+const LOCK_WAIT_ATTEMPTS = 500;
+const LOCK_POLL_INTERVAL_MS = 10;
 
 const MANIPULATED_REFRESH_TOKENS: [string, string][] = [
 	["a short garbage value", "abc"],
@@ -538,6 +543,54 @@ describe("POST /v1/auth/refresh with unexpected input", () => {
 			expect((await refreshRequest(otherDevice.token)).status).toBe(200);
 		});
 
+		it("closes the session a rotation opens while a stolen token comes back after the grace window", async () => {
+			const user = await createUser();
+			const stolen = await createRefreshToken(user.id, {
+				rotatedAt: new Date(Date.now() - REUSE_GRACE_PERIOD_MS - 1_000)
+			});
+			const current = await createRefreshToken(user.id);
+
+			const [rotation, reuse] = await whileUserRowIsLocked(user.id, [
+				() => refreshRequest(current.token),
+				() => refreshRequest(stolen.token)
+			]);
+
+			expectError(reuse, 401, "INVALID_REFRESH_TOKEN");
+			expect([200, 401]).toContain(rotation.status);
+			expect(await refreshTokensOf(user.id)).toHaveLength(0);
+			if (rotation.status === 200)
+				expectError(
+					await refreshRequest(refreshCookieOf(rotation)?.value),
+					401,
+					"INVALID_REFRESH_TOKEN"
+				);
+			else expectError(rotation, 401, "INVALID_REFRESH_TOKEN");
+		});
+
+		it("leaves no usable session when the password changes during a refresh", async () => {
+			const user = await createUser();
+			const { token } = await createRefreshToken(user.id);
+			const authorization = bearer(await signAccessToken(user.id));
+
+			const [refresh, change] = await whileUserRowIsLocked(user.id, [
+				() => refreshRequest(token),
+				() => changePasswordRequest(authorization)
+			]);
+
+			expect(change.status).toBe(204);
+			expect([200, 401]).toContain(refresh.status);
+			const latest =
+				refresh.status === 200
+					? refreshCookieOf(refresh)?.value
+					: token;
+			expectError(
+				await refreshRequest(latest),
+				401,
+				"INVALID_REFRESH_TOKEN"
+			);
+			expect(await refreshTokensOf(user.id)).toHaveLength(0);
+		});
+
 		it("leaves no usable session when the admin deactivates the user during a refresh", async () => {
 			const admin = await createUser({ isAdmin: true });
 			const user = await createUser();
@@ -855,24 +908,31 @@ describe("POST /v1/auth/refresh with unexpected input", () => {
 			expectError(admin, 403, "FORBIDDEN");
 		});
 
-		it("keeps refreshing after the user changes the password, since a password change does not close sessions yet", async () => {
+		it("answers 401 and closes every session of the user after the user changes the password", async () => {
 			const user = await createUser();
 			const { token } = await createRefreshToken(user.id);
-			await api()
-				.patch(PASSWORD_PATH)
-				.set("Authorization", bearer(await signAccessToken(user.id)))
-				.send({ password: "Arriendo475000" })
-				.expect(204);
+			const otherDevice = await createRefreshToken(user.id);
+			await changePasswordRequest(
+				bearer(await signAccessToken(user.id))
+			).expect(204);
 
 			const response = await refreshRequest(token);
 
-			expect(response.status).toBe(200);
+			expectError(response, 401, "INVALID_REFRESH_TOKEN");
+			expectClearedCookie(response);
+			expect(await refreshTokensOf(user.id)).toHaveLength(0);
+			expectError(
+				await refreshRequest(otherDevice.token),
+				401,
+				"INVALID_REFRESH_TOKEN"
+			);
 		});
 
-		it("keeps refreshing after the admin resets the password, since a password change does not close sessions yet", async () => {
+		it("answers 401 and closes every session of the user after the admin resets the password", async () => {
 			const admin = await createUser({ isAdmin: true });
 			const user = await createUser();
 			const { token } = await createRefreshToken(user.id);
+			const otherDevice = await createRefreshToken(user.id);
 			await api()
 				.post(`${ADMIN_USERS_PATH}/${user.id}/reset-password`)
 				.set("Authorization", bearer(await signAccessToken(admin.id)))
@@ -880,7 +940,81 @@ describe("POST /v1/auth/refresh with unexpected input", () => {
 
 			const response = await refreshRequest(token);
 
+			expectError(response, 401, "INVALID_REFRESH_TOKEN");
+			expectClearedCookie(response);
+			expect(await refreshTokensOf(user.id)).toHaveLength(0);
+			expectError(
+				await refreshRequest(otherDevice.token),
+				401,
+				"INVALID_REFRESH_TOKEN"
+			);
+		});
+
+		it("answers 401 to a token rotated moments ago, not the grace window conflict, once the password changed", async () => {
+			const user = await createUser();
+			const { token } = await createRefreshToken(user.id);
+			await refreshRequest(token).expect(200);
+			await changePasswordRequest(
+				bearer(await signAccessToken(user.id))
+			).expect(204);
+
+			const response = await refreshRequest(token);
+
+			expectError(response, 401, "INVALID_REFRESH_TOKEN");
+			expect(await refreshTokensOf(user.id)).toHaveLength(0);
+		});
+
+		it("answers 401 to an expired token after a password change without deleting any session", async () => {
+			const user = await createUser();
+			const { token } = await createRefreshToken(user.id, {
+				expiresAt: new Date(Date.now() - 1_000)
+			});
+			await createRefreshToken(user.id);
+			await changePasswordRequest(
+				bearer(await signAccessToken(user.id))
+			).expect(204);
+
+			const response = await refreshRequest(token);
+
+			expectError(response, 401, "INVALID_REFRESH_TOKEN");
+			expect(await refreshTokensOf(user.id)).toHaveLength(2);
+		});
+
+		it("does not close the sessions of other users when one changes the password", async () => {
+			const user = await createUser();
+			const bystander = await createUser();
+			const { token } = await createRefreshToken(user.id);
+			const theirs = await createRefreshToken(bystander.id);
+			await changePasswordRequest(
+				bearer(await signAccessToken(user.id))
+			).expect(204);
+
+			await refreshRequest(token);
+
+			expect(await refreshTokensOf(bystander.id)).toHaveLength(1);
+			expect((await refreshRequest(theirs.token)).status).toBe(200);
+		});
+
+		it("keeps refreshing a session opened after the password change", async () => {
+			const user = await createUserWithPassword();
+			const { token } = await createRefreshToken(user.id);
+			await changePasswordRequest(
+				bearer(await signAccessToken(user.id))
+			).expect(204);
+			await refreshRequest(token);
+			const loggedIn = await api()
+				.post(LOGIN_PATH)
+				.send({ email: user.email, password: NEW_PASSWORD });
+
+			const response = await refreshRequest(
+				refreshCookieOf(loggedIn)?.value
+			);
+
+			expect(loggedIn.status).toBe(200);
 			expect(response.status).toBe(200);
+			expect(
+				(await refreshRequest(refreshCookieOf(response)?.value)).status
+			).toBe(200);
 		});
 	});
 });
@@ -1166,6 +1300,77 @@ describe("Session journey over HTTP", () => {
 		expect(profile.status).toBe(200);
 		expect(profile.body).toMatchObject({ email: ADA_EMAIL });
 	});
+
+	it("logs in, changes the password, finds the old access token and the old cookie closed, and logs in again with the new password", async () => {
+		const ada = await createAda();
+		const loggedIn = await login();
+		await waitForTheSecondAfterIssue(accessTokenOf(loggedIn));
+
+		const changed = await changePasswordRequest(
+			bearer(accessTokenOf(loggedIn))
+		);
+		const oldProfile = await meRequest(accessTokenOf(loggedIn));
+		const oldRefresh = await refreshRequest(
+			refreshCookieOf(loggedIn)?.value
+		);
+		const loggedInAgain = await api()
+			.post(LOGIN_PATH)
+			.send({ email: ADA_EMAIL, password: NEW_PASSWORD });
+		const newProfile = await meRequest(accessTokenOf(loggedInAgain));
+		const newRefresh = await refreshRequest(
+			refreshCookieOf(loggedInAgain)?.value
+		);
+
+		expect(changed.status).toBe(204);
+		expectError(oldProfile, 401, "UNAUTHORIZED");
+		expectError(oldRefresh, 401, "INVALID_REFRESH_TOKEN");
+		expectClearedCookie(oldRefresh);
+		expect(loggedInAgain.status).toBe(200);
+		expect(newProfile.status).toBe(200);
+		expect(newProfile.body).toMatchObject({ email: ADA_EMAIL });
+		expect(newRefresh.status).toBe(200);
+		expect(await refreshTokensOf(ada.id)).toHaveLength(2);
+	});
+
+	it("logs in, has the password reset by the admin, finds the old access token and the old cookie closed, and logs in again with the generated password", async () => {
+		const ada = await createAda();
+		await createJourneyAdmin();
+		const adminAuthorization = bearer(
+			accessTokenOf(await loginAs(JOURNEY_ADMIN_EMAIL))
+		);
+		const loggedIn = await login();
+		await waitForTheSecondAfterIssue(accessTokenOf(loggedIn));
+
+		const reset = await api()
+			.post(`${ADMIN_USERS_PATH}/${ada.id}/reset-password`)
+			.set("Authorization", adminAuthorization);
+		const oldProfile = await meRequest(accessTokenOf(loggedIn));
+		const oldRefresh = await refreshRequest(
+			refreshCookieOf(loggedIn)?.value
+		);
+		const loggedInAgain = await api()
+			.post(LOGIN_PATH)
+			.send({
+				email: ADA_EMAIL,
+				password: (reset.body as { password: string }).password
+			});
+		const newProfile = await meRequest(accessTokenOf(loggedInAgain));
+		const newRefresh = await refreshRequest(
+			refreshCookieOf(loggedInAgain)?.value
+		);
+		const adminProfile = await api()
+			.get(ME_PATH)
+			.set("Authorization", adminAuthorization);
+
+		expect(reset.status).toBe(200);
+		expectError(oldProfile, 401, "UNAUTHORIZED");
+		expectError(oldRefresh, 401, "INVALID_REFRESH_TOKEN");
+		expect(loggedInAgain.status).toBe(200);
+		expect(newProfile.status).toBe(200);
+		expect(newRefresh.status).toBe(200);
+		expect(await refreshTokensOf(ada.id)).toHaveLength(2);
+		expect(adminProfile.status).toBe(200);
+	});
 });
 
 async function createAda(): Promise<User> {
@@ -1185,6 +1390,13 @@ function refreshRequest(token: string | undefined): Test {
 	return api()
 		.post(REFRESH_PATH)
 		.set("Cookie", `${REFRESH_COOKIE}=${token ?? ""}`);
+}
+
+function changePasswordRequest(authorization: string): Test {
+	return api()
+		.patch(PASSWORD_PATH)
+		.set("Authorization", authorization)
+		.send({ password: NEW_PASSWORD });
 }
 
 function logoutRequest(token: string): Test {
@@ -1300,4 +1512,58 @@ function loginAs(email: string): Test {
 
 function meRequest(accessToken: string): Test {
 	return api().get(ME_PATH).set("Authorization", bearer(accessToken));
+}
+
+async function waitForTheSecondAfterIssue(accessToken: string): Promise<void> {
+	const { iat } = testApp()
+		.get(JwtService)
+		.decode<{ iat: number }>(accessToken);
+	const nextSecond = (iat + 1) * MS_PER_SECOND;
+
+	await new Promise(resolve =>
+		setTimeout(resolve, Math.max(0, nextSecond - Date.now()))
+	);
+}
+
+async function whileUserRowIsLocked(
+	userId: string,
+	sends: (() => Test)[]
+): Promise<Response[]> {
+	const runner = testApp().get(DataSource).createQueryRunner();
+	await runner.connect();
+	try {
+		await runner.startTransaction();
+		await runner.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [
+			userId
+		]);
+		const pending: Promise<Response>[] = [];
+		for (const send of sends) {
+			pending.push(send().then(response => response));
+			await waitUntilRequestsWaitForALock(pending.length);
+		}
+		await runner.commitTransaction();
+
+		return await Promise.all(pending);
+	} finally {
+		if (runner.isTransactionActive) await runner.rollbackTransaction();
+		await runner.release();
+	}
+}
+
+async function waitUntilRequestsWaitForALock(requests: number): Promise<void> {
+	for (let attempt = 0; attempt < LOCK_WAIT_ATTEMPTS; attempt++) {
+		const [{ waiting }] = await testApp()
+			.get(DataSource)
+			.query<{ waiting: number }[]>(
+				"SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+			);
+		if (waiting >= requests) return;
+		await new Promise(resolve =>
+			setTimeout(resolve, LOCK_POLL_INTERVAL_MS)
+		);
+	}
+
+	throw new Error(
+		`Fewer than ${requests} requests waited for the locked row`
+	);
 }
