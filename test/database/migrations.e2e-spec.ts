@@ -41,6 +41,22 @@ describe("Database migrations", () => {
 		);
 	});
 
+	describe("users", () => {
+		it("has password_changed_at as a nullable timestamptz", async () => {
+			const columns = await dataSource().query<
+				{ type: string; nullable: string }[]
+			>(
+				`SELECT data_type AS type, is_nullable AS nullable
+				FROM information_schema.columns
+				WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'password_changed_at'`
+			);
+
+			expect(columns).toEqual([
+				{ type: "timestamp with time zone", nullable: "YES" }
+			]);
+		});
+	});
+
 	describe("refresh_tokens", () => {
 		it("has its columns with their types and nullability", async () => {
 			const columns = await dataSource().query<
