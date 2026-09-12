@@ -398,8 +398,20 @@ describe("UsersService", () => {
 				withDeleted: false
 			});
 			expect(repository.update).toHaveBeenCalledWith(USER_ID, {
-				password: "new-hashed-password"
+				password: "new-hashed-password",
+				passwordChangedAt: expect.any(Function) as () => string
 			});
+		});
+
+		it("stamps the change with the database clock, the same one that dates the refresh tokens", async () => {
+			repository.findOne.mockResolvedValue(buildUser());
+
+			await service.updatePassword(USER_ID, "new-hashed-password");
+
+			const [[, values]] = repository.update.mock.calls as [
+				[string, { passwordChangedAt: () => string }]
+			];
+			expect(values.passwordChangedAt()).toBe("CURRENT_TIMESTAMP");
 		});
 
 		it("throws UserNotFoundError without updating when the user does not exist or is deactivated", async () => {
@@ -422,7 +434,8 @@ describe("UsersService", () => {
 
 			expect(hashingService.hash).toHaveBeenCalledWith(input.password);
 			expect(repository.update).toHaveBeenCalledWith(USER_ID, {
-				password: "new-hashed-password"
+				password: "new-hashed-password",
+				passwordChangedAt: expect.any(Function) as () => string
 			});
 		});
 

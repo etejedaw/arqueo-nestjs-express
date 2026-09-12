@@ -86,7 +86,10 @@ export class UsersService {
 
 	async updatePassword(id: string, password: string): Promise<void> {
 		await this.findById(id, "active");
-		await this.usersRepository.update(id, { password });
+		await this.usersRepository.update(id, {
+			password,
+			passwordChangedAt: () => "CURRENT_TIMESTAMP"
+		});
 	}
 
 	async changePassword(
