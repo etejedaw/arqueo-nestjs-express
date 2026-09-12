@@ -9,15 +9,19 @@ import {
 	generateRefreshToken,
 	hashRefreshToken,
 	isExpired,
+	isIssuedBeforePasswordChange,
 	isWithinReuseGracePeriod,
 	refreshTokenExpiresAt
 } from "./helpers/refresh-token.helper";
 import { IssuedRefreshToken } from "./interfaces/issued-refresh-token.interface";
 import { RotatedRefreshToken } from "./interfaces/rotated-refresh-token.interface";
+import { SessionOwner } from "./interfaces/session-owner.interface";
 import {
 	InvalidRefreshTokenError,
 	RefreshTokenAlreadyRotatedError
 } from "./sessions.errors";
+
+const SESSION_OWNER_ENTITY = "User";
 
 @Injectable()
 export class SessionsService {
@@ -69,12 +73,25 @@ export class SessionsService {
 		tokenHash: string,
 		now: Date
 	): Promise<RotatedRefreshToken | null> {
+		const unlockedToken = await manager.findOneBy(RefreshToken, {
+			tokenHash
+		});
+		if (!unlockedToken) return null;
+
+		const owner = await this.lockOwner(manager, unlockedToken.userId);
 		const refreshToken = await manager.findOne(RefreshToken, {
 			where: { tokenHash },
 			lock: this.writeLock
 		});
-		if (!refreshToken || isExpired(refreshToken.expiresAt, now))
+		if (!owner || !refreshToken || isExpired(refreshToken.expiresAt, now))
 			return null;
+		if (
+			isIssuedBeforePasswordChange(
+				refreshToken.createdAt,
+				owner.passwordChangedAt
+			)
+		)
+			return await this.closeAllSessions(manager, owner.id);
 		if (refreshToken.rotatedAt)
 			return await this.rejectReuse(
 				manager,
@@ -102,6 +119,23 @@ export class SessionsService {
 		if (isWithinReuseGracePeriod(rotatedAt, now))
 			throw new RefreshTokenAlreadyRotatedError();
 
+		return await this.closeAllSessions(manager, userId);
+	}
+
+	private async lockOwner(
+		manager: EntityManager,
+		userId: string
+	): Promise<SessionOwner | null> {
+		return await manager.findOne<SessionOwner>(SESSION_OWNER_ENTITY, {
+			where: { id: userId },
+			lock: this.writeLock
+		});
+	}
+
+	private async closeAllSessions(
+		manager: EntityManager,
+		userId: string
+	): Promise<null> {
 		await manager.delete(RefreshToken, { userId });
 
 		return null;

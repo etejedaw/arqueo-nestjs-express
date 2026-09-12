@@ -2,6 +2,7 @@ import {
 	generateRefreshToken,
 	hashRefreshToken,
 	isExpired,
+	isIssuedBeforePasswordChange,
 	isWithinReuseGracePeriod,
 	refreshTokenExpiresAt
 } from "../../../../src/auth/sessions/helpers/refresh-token.helper";
@@ -106,6 +107,28 @@ describe("isWithinReuseGracePeriod", () => {
 				ISSUED_AT,
 				after(ISSUED_AT, REUSE_GRACE_PERIOD_MS + 1)
 			)
+		).toBe(false);
+	});
+});
+
+describe("isIssuedBeforePasswordChange", () => {
+	it("is false when the password never changed", () => {
+		expect(isIssuedBeforePasswordChange(ISSUED_AT, null)).toBe(false);
+	});
+
+	it("is true for a token created before the change", () => {
+		expect(
+			isIssuedBeforePasswordChange(ISSUED_AT, after(ISSUED_AT, 1))
+		).toBe(true);
+	});
+
+	it("is true for a token created in the same millisecond as the change, since the database keeps microseconds the date drops", () => {
+		expect(isIssuedBeforePasswordChange(ISSUED_AT, ISSUED_AT)).toBe(true);
+	});
+
+	it("is false for a token created after the change", () => {
+		expect(
+			isIssuedBeforePasswordChange(after(ISSUED_AT, 1), ISSUED_AT)
 		).toBe(false);
 	});
 });

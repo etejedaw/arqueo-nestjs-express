@@ -27,3 +27,12 @@ export function isExpired(expiresAt: Date, now: Date): boolean {
 export function isWithinReuseGracePeriod(rotatedAt: Date, now: Date): boolean {
 	return now.getTime() - rotatedAt.getTime() <= REUSE_GRACE_PERIOD_MS;
 }
+
+export function isIssuedBeforePasswordChange(
+	createdAt: Date,
+	passwordChangedAt: Date | null
+): boolean {
+	if (!passwordChangedAt) return false;
+
+	return createdAt.getTime() <= passwordChangedAt.getTime();
+}
