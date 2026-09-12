@@ -11,6 +11,7 @@ import { UsersService } from "../../../src/users/users.service";
 const USER_ID = "3f1c2a9e-6b1d-4c3e-9a7f-2d5e8b0c4a11";
 const TIMESTAMP = new Date("2026-09-01T12:00:00.000Z");
 const ACCESS_TOKEN = "header.payload.signature";
+const ISSUED_AT_SECONDS = TIMESTAMP.getTime() / 1000;
 
 interface FakeRequest {
 	headers: { authorization?: string };
@@ -26,8 +27,17 @@ function buildUser(): User {
 		isAdmin: false,
 		createdAt: TIMESTAMP,
 		updatedAt: TIMESTAMP,
+		passwordChangedAt: null,
 		deletedAt: null
 	});
+}
+
+function withPasswordChangedAt(passwordChangedAt: Date): User {
+	return Object.assign(buildUser(), { passwordChangedAt });
+}
+
+function secondsAfterIssue(seconds: number): Date {
+	return new Date((ISSUED_AT_SECONDS + seconds) * 1000);
 }
 
 function buildContext(request: FakeRequest): ExecutionContext {
@@ -47,7 +57,9 @@ describe("JwtAuthGuard", () => {
 
 	beforeEach(async () => {
 		jwtService = {
-			verifyAsync: jest.fn().mockResolvedValue({ sub: USER_ID })
+			verifyAsync: jest
+				.fn()
+				.mockResolvedValue({ sub: USER_ID, iat: ISSUED_AT_SECONDS })
 		};
 		usersService = { findById: jest.fn().mockResolvedValue(buildUser()) };
 
@@ -173,6 +185,72 @@ describe("JwtAuthGuard", () => {
 				buildContext(withAuthorization(`Bearer ${ACCESS_TOKEN}`))
 			)
 		).rejects.toBeInstanceOf(UnauthorizedException);
+	});
+
+	describe("after a password change", () => {
+		const request = (): FakeRequest =>
+			withAuthorization(`Bearer ${ACCESS_TOKEN}`);
+
+		it("rejects a token issued in a second before the change", async () => {
+			usersService.findById.mockResolvedValue(
+				withPasswordChangedAt(secondsAfterIssue(1))
+			);
+
+			await expect(
+				guard.canActivate(buildContext(request()))
+			).rejects.toBeInstanceOf(UnauthorizedException);
+		});
+
+		it("rejects a token issued long before the change", async () => {
+			usersService.findById.mockResolvedValue(
+				withPasswordChangedAt(secondsAfterIssue(3_600))
+			);
+
+			await expect(
+				guard.canActivate(buildContext(request()))
+			).rejects.toBeInstanceOf(UnauthorizedException);
+		});
+
+		it("leaves the request without a user when it rejects the token", async () => {
+			usersService.findById.mockResolvedValue(
+				withPasswordChangedAt(secondsAfterIssue(1))
+			);
+			const rejected = request();
+
+			await guard.canActivate(buildContext(rejected)).catch(() => false);
+
+			expect(rejected.user).toBeUndefined();
+		});
+
+		it("accepts a token issued in the same second as the change, even if the change came later within that second", async () => {
+			usersService.findById.mockResolvedValue(
+				withPasswordChangedAt(secondsAfterIssue(0.999))
+			);
+
+			await expect(
+				guard.canActivate(buildContext(request()))
+			).resolves.toBe(true);
+		});
+
+		it("accepts a token issued at the exact second of the change", async () => {
+			usersService.findById.mockResolvedValue(
+				withPasswordChangedAt(secondsAfterIssue(0))
+			);
+
+			await expect(
+				guard.canActivate(buildContext(request()))
+			).resolves.toBe(true);
+		});
+
+		it("accepts a token issued after the change", async () => {
+			usersService.findById.mockResolvedValue(
+				withPasswordChangedAt(secondsAfterIssue(-1))
+			);
+
+			await expect(
+				guard.canActivate(buildContext(request()))
+			).resolves.toBe(true);
+		});
 	});
 
 	it("rethrows an unexpected error from the users service untouched", async () => {
