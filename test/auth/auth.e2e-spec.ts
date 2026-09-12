@@ -33,6 +33,7 @@ const MAX_BCRYPT_BYTES = 72;
 const MAX_EMAIL_LOCAL_PART_LENGTH = 64;
 const OVERSIZED_BODY_PASSWORD_LENGTH = 200_000;
 const PARALLEL_LOGINS = 6;
+const ISSUED_BEFORE_THE_CHANGE_MS = 60_000;
 const INVALID_EMAILS = [
 	"",
 	"   ",
@@ -1335,14 +1336,32 @@ describe("session guard on GET /v1/users/me with unexpected input", () => {
 		expectError(response, 401, "UNAUTHORIZED");
 	});
 
-	it("keeps accepting the token after the admin resets the password, since a password change does not close sessions yet", async () => {
-		const { user, authorization } = await createUserWithSession();
+	it("answers 401 to a token issued before the admin reset the password", async () => {
+		const user = await createUser();
+		const authorization = bearer(
+			await signAccessToken(user.id, {
+				issuedAt: new Date(Date.now() - ISSUED_BEFORE_THE_CHANGE_MS)
+			})
+		);
 		await resetPasswordAsAdmin(user.id);
 
 		const response = await meRequest(authorization);
 
+		expectError(response, 401, "UNAUTHORIZED");
+	});
+
+	it("accepts a token issued after the admin reset the password", async () => {
+		const ada = await createAda();
+		const generated = await resetPasswordAsAdmin(ada.id);
+		const login = await loginRequest({
+			email: ADA_EMAIL,
+			password: generated
+		});
+
+		const response = await meRequest(bearer(tokenOf(login.body)));
+
 		expect(response.status).toBe(200);
-		expect(response.body).toMatchObject({ id: user.id });
+		expect(response.body).toMatchObject({ id: ada.id });
 	});
 });
 
