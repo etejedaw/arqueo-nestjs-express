@@ -112,6 +112,7 @@ const LOOKALIKE_IDS = [
 const PROTOTYPE_KEYS = ["__proto__", "constructor"];
 const OVERSIZED_NAME = "a".repeat(200_000);
 const REPLACED_HASH = "$2b$04$replaced-by-another-admin";
+const ISSUED_BEFORE_THE_CHANGE_MS = 60_000;
 
 type Method = "get" | "post" | "patch" | "delete";
 
@@ -1944,14 +1945,46 @@ describe("POST /v1/admin/users/:id/reset-password", () => {
 		expect(stored?.password).toMatch(/^\$2[aby]\$\d{2}\$/);
 	});
 
-	it("keeps the user's session token valid after a reset", async () => {
+	it("closes the user's session: a token issued before the reset answers 401", async () => {
 		const { authorization } = await adminSession();
 		const target = await createUserWithPassword();
-		const session = bearer(await signAccessToken(target.id));
+		const session = bearer(
+			await signAccessToken(target.id, {
+				issuedAt: new Date(Date.now() - ISSUED_BEFORE_THE_CHANGE_MS)
+			})
+		);
 
 		await resetPassword(authorization, target.id);
 
-		expect(await profileStatus(session)).toBe(200);
+		expect(await profileStatus(session)).toBe(401);
+	});
+
+	it("does not close the admin's own session when resetting someone else", async () => {
+		const admin = await createUser({ isAdmin: true });
+		const authorization = bearer(
+			await signAccessToken(admin.id, {
+				issuedAt: new Date(Date.now() - ISSUED_BEFORE_THE_CHANGE_MS)
+			})
+		);
+		const target = await createUserWithPassword();
+
+		await resetPassword(authorization, target.id);
+
+		expect(await profileStatus(authorization)).toBe(200);
+	});
+
+	it("never exposes when the password changed", async () => {
+		const { authorization } = await adminSession();
+		const target = await createUserWithPassword();
+		await resetPassword(authorization, target.id);
+
+		const response = await getUser(authorization, target.id);
+
+		expect(response.status).toBe(200);
+		expect(keysOf(response.body)).not.toContain("passwordChangedAt");
+		expect(JSON.stringify(response.body)).not.toContain(
+			"passwordChangedAt"
+		);
 	});
 
 	it("does not change other users' passwords", async () => {
@@ -2061,13 +2094,32 @@ describe("POST /v1/admin/users/:id/reset-password with unexpected input", () => 
 		);
 	});
 
-	it("keeps the admin's session after they reset their own password", async () => {
-		const { user, authorization } = await adminSession();
+	it("closes the admin's own session when they reset their own password", async () => {
+		const admin = await createUserWithPassword(DEFAULT_PASSWORD, {
+			isAdmin: true
+		});
+		const authorization = bearer(
+			await signAccessToken(admin.id, {
+				issuedAt: new Date(Date.now() - ISSUED_BEFORE_THE_CHANGE_MS)
+			})
+		);
 
-		const response = await resetPassword(authorization, user.id);
+		const response = await resetPassword(authorization, admin.id);
 
 		expect(response.status).toBe(200);
-		expect((await getUsers(authorization)).status).toBe(200);
+		expectError(await getUsers(authorization), 401, "UNAUTHORIZED");
+		const { password } = response.body as { password: string };
+		const relogin = await login(admin.email, password);
+		expect(relogin.status).toBe(200);
+		expect(
+			(
+				await getUsers(
+					bearer(
+						(relogin.body as { accessToken: string }).accessToken
+					)
+				)
+			).status
+		).toBe(200);
 	});
 
 	it("never answers 500 for parallel resets and leaves a working password", async () => {
@@ -3037,15 +3089,24 @@ function itRejectsSessionsThatChanged(endpoint: Endpoint): void {
 		expectUntouched(target, await storedUser(target.id));
 	});
 
-	it("keeps working for an admin whose password was reset between requests", async () => {
-		const { user, authorization } = await adminSession();
+	it("responds 401 with a token issued before the admin's password was reset", async () => {
+		const admin = await createUser({ isAdmin: true });
+		const authorization = bearer(
+			await signAccessToken(admin.id, {
+				issuedAt: new Date(Date.now() - ISSUED_BEFORE_THE_CHANGE_MS)
+			})
+		);
+		await createUser({ isAdmin: true });
 		const target = await createEndpointTarget(endpoint);
-		await usersRepository().update(user.id, { password: REPLACED_HASH });
+		await usersRepository().update(admin.id, {
+			password: REPLACED_HASH,
+			passwordChangedAt: new Date()
+		});
 
 		const response = await callEndpoint(endpoint, target.id, authorization);
 
-		expect(response.status).toBe(endpoint.successStatus);
-		await endpoint.expectApplied?.(target);
+		expectError(response, 401, "UNAUTHORIZED");
+		expectUntouched(target, await storedUser(target.id));
 	});
 }
 
