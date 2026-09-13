@@ -62,7 +62,7 @@ docs: |-
   transacción y solo sobre usuarios activos.
 
   ## Errors
-  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, el usuario del token fue desactivado o borrado, o el token se emitió antes del último cambio de contraseña del usuario. Todos los casos responden igual.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
   - `422 VALIDATION_FAILED` — body inválido según el DTO: `name` vacío o de solo espacios (se recorta antes de validar), de más de 80 caracteres, `null` o que no es string, o campos no permitidos como `email` o `isAdmin`: un usuario no puede cambiarse el email ni darse el rol de admin desde acá. Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
   - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).

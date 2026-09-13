@@ -62,7 +62,7 @@ docs: |-
   Un script `after-response` guarda `year` y `month` en las variables `{{YEAR}}` y `{{MONTH}}`, que usan los demás endpoints de `periods` y `sections`. Conviene correrlo primero.
 
   ## Errors
-  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, o el usuario del token fue desactivado o borrado. Todos los casos responden igual.
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, el usuario del token fue desactivado o borrado, o el token se emitió antes del último cambio de contraseña del usuario. Todos los casos responden igual.
   - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
   - `409 PERIOD_ALREADY_EXISTS` — el mes ya existe para el usuario.
