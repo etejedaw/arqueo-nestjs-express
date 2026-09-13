@@ -34,6 +34,8 @@ const OVERSIZED_PASSWORD_LENGTH = 200_000;
 const ADMIN_USERS_PATH = "/v1/admin/users";
 const LOCK_WAIT_ATTEMPTS = 500;
 const LOCK_POLL_INTERVAL_MS = 10;
+const MS_PER_SECOND = 1_000;
+const ISSUED_BEFORE_THE_CHANGE_MS = 60_000;
 
 const PROTOTYPE_POLLUTION_BODIES: [string, string][] = [
 	["a __proto__ key", '{"__proto__": {"isAdmin": true}}'],
@@ -1113,8 +1115,13 @@ describe("PATCH /v1/users/me with unexpected input", () => {
 			});
 		});
 
-		it("still edits the profile after the admin resets the password, since a password change does not close sessions yet", async () => {
-			const { user, authorization } = await createUserWithSession();
+		it("answers 401 and keeps the profile when the admin reset the password after the token was issued", async () => {
+			const user = await createUser({ name: "Ada Lovelace" });
+			const authorization = bearer(
+				await signAccessToken(user.id, {
+					issuedAt: new Date(Date.now() - ISSUED_BEFORE_THE_CHANGE_MS)
+				})
+			);
 			await api()
 				.post(`${ADMIN_USERS_PATH}/${user.id}/reset-password`)
 				.set("Authorization", await adminAuthorization())
@@ -1122,8 +1129,8 @@ describe("PATCH /v1/users/me with unexpected input", () => {
 
 			const response = await patchMe(authorization, { name: "Ada King" });
 
-			expect(response.status).toBe(200);
-			expect((await storedUser(user.id)).name).toBe("Ada King");
+			expectError(response, 401, "UNAUTHORIZED");
+			expect((await storedUser(user.id)).name).toBe("Ada Lovelace");
 		});
 
 		it("edits the profile again once the admin reactivates the account", async () => {
@@ -1285,19 +1292,42 @@ describe("PATCH /v1/users/me/password", () => {
 		expect((await login(other.email, DEFAULT_PASSWORD)).status).toBe(200);
 	});
 
-	it("keeps the current token working after the change", async () => {
+	it("closes the session used for the change too, so its token answers 401 afterwards", async () => {
 		const user = await createUserWithPassword();
-		const authorization = bearer(await signAccessToken(user.id));
+		const authorization = bearer(
+			await signAccessToken(user.id, {
+				issuedAt: new Date(Date.now() - ISSUED_BEFORE_THE_CHANGE_MS)
+			})
+		);
 
-		await api()
-			.patch(PASSWORD_PATH)
-			.set("Authorization", authorization)
-			.send({ password: NEW_PASSWORD });
+		await changePassword(authorization, NEW_PASSWORD).expect(204);
 		const response = await api()
 			.get(ME_PATH)
 			.set("Authorization", authorization);
 
-		expect(response.status).toBe(200);
+		expectError(response, 401, "UNAUTHORIZED");
+	});
+
+	it("records when the password changed without exposing it", async () => {
+		const user = await createUserWithPassword();
+		const authorization = bearer(await signAccessToken(user.id));
+
+		const before = Date.now();
+		await changePassword(authorization, NEW_PASSWORD).expect(204);
+		const after = Date.now();
+		const { passwordChangedAt } = await storedUser(user.id);
+		const relogin = await login(user.email, NEW_PASSWORD);
+		const profile = await api()
+			.get(ME_PATH)
+			.set("Authorization", bearer(accessTokenOf(relogin)));
+
+		expect(passwordChangedAt?.getTime()).toBeGreaterThanOrEqual(
+			before - MS_PER_SECOND
+		);
+		expect(passwordChangedAt?.getTime()).toBeLessThanOrEqual(
+			after + MS_PER_SECOND
+		);
+		expect(keysOf(profile.body)).toEqual(USER_RESPONSE_KEYS);
 	});
 
 	it.each([
@@ -1489,7 +1519,7 @@ describe("PATCH /v1/users/me/password with unexpected input", () => {
 				)
 			);
 
-			expect(responses.map(({ status }) => status)).toEqual([204, 204]);
+			expectEachChangeAppliedOrClosedByTheOther(responses);
 			const logins = await Promise.all(
 				[...passwords, DEFAULT_PASSWORD].map(
 					async password => (await login(user.email, password)).status
@@ -1501,15 +1531,18 @@ describe("PATCH /v1/users/me/password with unexpected input", () => {
 			expect(logins[2]).toBe(401);
 		});
 
-		it("keeps the last password after two sequential changes", async () => {
+		it("keeps the last password after two sequential changes, each from a session opened with the password before it", async () => {
 			const user = await createUserWithPassword();
-			const authorization = bearer(await signAccessToken(user.id));
+			await changePassword(
+				bearer(await signAccessToken(user.id)),
+				"FirstNewPassword1"
+			).expect(204);
+			const relogin = await login(user.email, "FirstNewPassword1");
 
-			for (const password of ["FirstNewPassword1", NEW_PASSWORD])
-				await api()
-					.patch(PASSWORD_PATH)
-					.set("Authorization", authorization)
-					.send({ password });
+			await changePassword(
+				bearer(accessTokenOf(relogin)),
+				NEW_PASSWORD
+			).expect(204);
 
 			expect((await login(user.email, NEW_PASSWORD)).status).toBe(200);
 			expectError(
@@ -1534,7 +1567,7 @@ describe("PATCH /v1/users/me/password with unexpected input", () => {
 			);
 		});
 
-		it("answers 204 to both clicks of a double clicked change and keeps the new password", async () => {
+		it("applies a double clicked change once or twice, never a server error, and keeps the new password", async () => {
 			const user = await createUserWithPassword();
 			const authorization = bearer(await signAccessToken(user.id));
 
@@ -1542,7 +1575,7 @@ describe("PATCH /v1/users/me/password with unexpected input", () => {
 				[1, 2].map(() => changePassword(authorization, NEW_PASSWORD))
 			);
 
-			expect(responses.map(({ status }) => status)).toEqual([204, 204]);
+			expectEachChangeAppliedOrClosedByTheOther(responses);
 			expect((await login(user.email, NEW_PASSWORD)).status).toBe(200);
 			expectError(
 				await login(user.email, DEFAULT_PASSWORD),
@@ -1562,7 +1595,8 @@ describe("PATCH /v1/users/me/password with unexpected input", () => {
 					.set("Authorization", await adminAuthorization())
 			]);
 
-			expect(own.status).toBe(204);
+			expect([204, 401]).toContain(own.status);
+			if (own.status === 401) expectError(own, 401, "UNAUTHORIZED");
 			expect(reset.status).toBe(200);
 			const generated = (reset.body as { password: string }).password;
 			const logins = await Promise.all(
@@ -1574,16 +1608,19 @@ describe("PATCH /v1/users/me/password with unexpected input", () => {
 			expect(logins[2]).toBe(401);
 		});
 
-		it("replaces the password the admin just generated", async () => {
+		it("replaces the password the admin just generated from a session opened with it", async () => {
 			const user = await createUserWithPassword();
-			const authorization = bearer(await signAccessToken(user.id));
 			const reset = await api()
 				.post(`${ADMIN_USERS_PATH}/${user.id}/reset-password`)
 				.set("Authorization", await adminAuthorization())
 				.expect(200);
 			const generated = (reset.body as { password: string }).password;
+			const relogin = await login(user.email, generated);
 
-			const response = await changePassword(authorization, NEW_PASSWORD);
+			const response = await changePassword(
+				bearer(accessTokenOf(relogin)),
+				NEW_PASSWORD
+			);
 
 			expect(response.status).toBe(204);
 			expect((await login(user.email, NEW_PASSWORD)).status).toBe(200);
@@ -1887,6 +1924,20 @@ describe("PATCH /v1/users/me/password with unexpected input", () => {
 
 function patchMe(authorization: string, body: object) {
 	return api().patch(ME_PATH).set("Authorization", authorization).send(body);
+}
+
+function accessTokenOf(response: Response): string {
+	return (response.body as { accessToken: string }).accessToken;
+}
+
+function expectEachChangeAppliedOrClosedByTheOther(
+	responses: Response[]
+): void {
+	const statuses = responses.map(({ status }) => status);
+
+	expect(statuses).toContain(204);
+	for (const response of responses)
+		if (response.status !== 204) expectError(response, 401, "UNAUTHORIZED");
 }
 
 function changePassword(authorization: string, password: unknown) {
