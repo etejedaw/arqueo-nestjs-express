@@ -11,6 +11,7 @@ Cómo lleva sus finanzas quien usa Arqueo. Son los hechos del negocio que el có
 - **Una cuenta se da de baja de dos formas:** desactivarla quita el acceso y se puede revertir; borrarla es definitivo y se lleva todas sus finanzas.
 - **El administrador entrega las contraseñas, no las elige.** La contraseña inicial y la de un reseteo se generan y se le muestran una sola vez para que se la haga llegar a la persona. Mientras esa contraseña no viaje por correo, el administrador la ve y podría entrar como el usuario: es un riesgo que se acepta en esta etapa. A una cuenta desactivada no se le resetea la contraseña: primero se reactiva.
 - **Cambiar la contraseña propia solo exige tener la sesión abierta**, sin pedir la actual. El costo aceptado es que un token válido de la cuenta, como una sesión abierta en otro equipo, basta para cambiarla y dejar fuera al dueño.
+- **Una contraseña se cambia cuando alguien más pudo conocerla.** Por eso cambiarla, por cuenta propia o con un reseteo del administrador, cierra todas las sesiones de la cuenta, también la de quien la cambia: ninguna sesión abierta antes del cambio sigue sirviendo, y se vuelve a entrar con la contraseña nueva.
 
 ## Moneda y hora
 
