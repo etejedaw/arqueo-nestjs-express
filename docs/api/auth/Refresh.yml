@@ -39,15 +39,18 @@ docs: |-
   Set-Cookie: refresh_token=<token nuevo>; Path=/v1/auth; Expires=<fecha>; HttpOnly; Secure; SameSite=Strict
   ```
 
-  Cada refresh rota el token, en una transacción que bloquea su fila: el usado queda marcado con `rotated_at` y se guarda hasta que vence, y el nuevo nace con el vencimiento completo (`REFRESH_TOKEN_EXPIRES_IN_DAYS`, por defecto 7 días). Así una sesión en uso no vence y una abandonada sí. El access token sale igual que en `Login`. Un script `after-response` lo guarda en `{{TOKEN}}`.
+  Cada refresh rota el token, en una transacción que bloquea primero la fila del usuario y después la del token: el usado queda marcado con `rotated_at` y se guarda hasta que vence, y el nuevo nace con el vencimiento completo (`REFRESH_TOKEN_EXPIRES_IN_DAYS`, por defecto 7 días). Así una sesión en uso no vence y una abandonada sí. El access token sale igual que en `Login`. Un script `after-response` lo guarda en `{{TOKEN}}`.
 
   El usuario se valida igual que en `JwtAuthGuard`: uno desactivado no refresca, y su token queda sin rotar, así que si lo reactivan antes de que venza, la sesión vuelve. Borrar al usuario borra sus refresh tokens en cascada.
 
+  ## Después de un cambio de contraseña
+  Un refresh token creado antes del último cambio de contraseña del usuario (el propio en `PATCH /users/me/password` o el reset del admin) responde `401` y limpia la cookie, y en ese momento se borran todos los refresh tokens del usuario. Rige aunque el token se haya rotado hace menos de 30 segundos: después de un cambio de contraseña no hay ventana de gracia. Un token vencido responde `401` sin borrar nada. Un refresh simultáneo con el cambio no deja pasar un token viejo: los dos se ordenan por la fila del usuario, y el token que salga de esa rotación también queda anterior al cambio.
+
   ## Reuso de un token ya rotado
   - Dentro de los 30 segundos desde la rotación responde `409` sin cerrar sesiones ni tocar la cookie: es otra pestaña que mandó el token viejo antes de recibir el nuevo, y reintenta con la cookie que ya tiene. Dos refresh simultáneos con el mismo token terminan en un `200` y el resto en `409`, con una sola sesión nueva.
-  - Pasados los 30 segundos, el reuso solo se explica si alguien más tiene una copia: cierra todas las sesiones del usuario, responde `401` y limpia la cookie.
+  - Pasados los 30 segundos, el reuso solo se explica si alguien más tiene una copia: cierra todas las sesiones del usuario, responde `401` y limpia la cookie. También cierra la sesión que el dueño esté rotando en ese mismo momento con su token vigente.
 
   ## Errors
-  - `401 INVALID_REFRESH_TOKEN` — falta la cookie, viene vacía o no es texto, el token no existe (nunca se emitió o se cerró con `Logout`), venció, el usuario fue desactivado o borrado, o es un reuso pasada la ventana de gracia. Todos responden igual y limpian la cookie (`Set-Cookie: refresh_token=; Path=/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; ...`).
+  - `401 INVALID_REFRESH_TOKEN` — falta la cookie, viene vacía o no es texto, el token no existe (nunca se emitió o se cerró con `Logout`), venció, el usuario fue desactivado o borrado, el token se creó antes del último cambio de contraseña, o es un reuso pasada la ventana de gracia. Todos responden igual y limpian la cookie (`Set-Cookie: refresh_token=; Path=/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; ...`).
   - `409 REFRESH_TOKEN_ALREADY_ROTATED` — el token ya se rotó hace menos de 30 segundos. No limpia la cookie ni cierra sesiones.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.
