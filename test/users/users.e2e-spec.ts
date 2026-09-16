@@ -1535,9 +1535,9 @@ describe("PATCH /v1/users/me/password with unexpected input", () => {
 			const user = await createUserWithPassword();
 			await changePassword(
 				bearer(await signAccessToken(user.id)),
-				"FirstNewPassword1"
+				"FirstNewPass1"
 			).expect(204);
-			const relogin = await login(user.email, "FirstNewPassword1");
+			const relogin = await login(user.email, "FirstNewPass1");
 
 			await changePassword(
 				bearer(accessTokenOf(relogin)),
@@ -1546,7 +1546,7 @@ describe("PATCH /v1/users/me/password with unexpected input", () => {
 
 			expect((await login(user.email, NEW_PASSWORD)).status).toBe(200);
 			expectError(
-				await login(user.email, "FirstNewPassword1"),
+				await login(user.email, "FirstNewPass1"),
 				401,
 				"INVALID_CREDENTIALS"
 			);
