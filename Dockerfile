@@ -16,4 +16,4 @@ COPY package*.json ./
 RUN npm ci --omit=dev --ignore-scripts
 COPY --from=builder --chown=node:node /usr/app/dist ./dist
 USER node
-CMD ["node", "dist/main.js"]
+CMD ["node", "dist/src/main.js"]
