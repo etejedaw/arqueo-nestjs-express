@@ -41,6 +41,7 @@ docs: |-
       "type": "expense",
       "sortOrder": 1,
       "countsInTotal": true,
+      "recurringByDefault": false,
       "shareType": "percent",
       "shareValue": 100
     }

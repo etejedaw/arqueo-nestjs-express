@@ -14,6 +14,7 @@ http:
         "description": "Gastos fijos y cuentas de la casa",
         "sortOrder": 2,
         "countsInTotal": true,
+        "recurringByDefault": true,
         "shareType": "fixed",
         "shareValue": 150000
       }
@@ -49,12 +50,13 @@ docs: |-
     "description": "Gastos fijos y cuentas de la casa",
     "sortOrder": 2,
     "countsInTotal": true,
+    "recurringByDefault": true,
     "shareType": "fixed",
     "shareValue": 150000
   }
   ```
 
-  Se pueden editar `name`, `description`, `sortOrder`, `countsInTotal`, `shareType` y `shareValue`. `code` y `type` no cambian.
+  Se pueden editar `name`, `description`, `sortOrder`, `countsInTotal`, `recurringByDefault`, `shareType` y `shareValue`. `code` y `type` no cambian.
 
   ## Response 200
   ```json
@@ -66,6 +68,7 @@ docs: |-
     "type": "expense",
     "sortOrder": 1,
     "countsInTotal": true,
+    "recurringByDefault": false,
     "shareType": "percent",
     "shareValue": 100
   }
@@ -79,7 +82,7 @@ docs: |-
   - `404 PERIOD_NOT_FOUND` — no existe el mes, o es de otro usuario.
   - `404 SECTION_NOT_FOUND` — no existe la sección en ese mes.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
-  - `422 VALIDATION_FAILED` — body inválido según el DTO: `name` vacío, `sortOrder` negativo o no entero, `countsInTotal` no booleano, `shareType` fuera de `percent` y `fixed`, `shareValue` negativo o no entero, o campos extra no permitidos (incluidos `code` y `type`). Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
+  - `422 VALIDATION_FAILED` — body inválido según el DTO: `name` vacío, `sortOrder` negativo o no entero, `countsInTotal` o `recurringByDefault` no booleanos, `shareType` fuera de `percent` y `fixed`, `shareValue` negativo o no entero, o campos extra no permitidos (incluidos `code` y `type`). Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
   - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
   - `422 INVALID_SHARE` — con `shareType` `percent`, la parte que queda (la enviada o la que ya tenía la sección) es mayor que 100.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.
