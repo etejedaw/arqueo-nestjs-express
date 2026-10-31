@@ -6,6 +6,7 @@ import { UpdateSectionDto } from "../../../src/sections/dto/update-section.dto";
 const nonNullableFields = [
 	"sortOrder",
 	"countsInTotal",
+	"recurringByDefault",
 	"shareType",
 	"shareValue",
 	"name"
@@ -40,6 +41,7 @@ describe("UpdateSectionDto", () => {
 				description: "Cuentas del hogar",
 				sortOrder: 2,
 				countsInTotal: false,
+				recurringByDefault: true,
 				shareType: "fixed",
 				shareValue: 5000
 			})

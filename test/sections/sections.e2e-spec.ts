@@ -39,6 +39,7 @@ const SECTION_RESPONSE_KEYS = [
 	"description",
 	"id",
 	"name",
+	"recurringByDefault",
 	"shareType",
 	"shareValue",
 	"sortOrder",
@@ -64,6 +65,7 @@ const CONTRACT_INVALID_VALUES: Record<string, unknown[]> = {
 	description: [9],
 	sortOrder: [9.5, -1],
 	countsInTotal: ["true"],
+	recurringByDefault: ["true"],
 	shareType: ["other"],
 	shareValue: [9.5, -1],
 	code: [9],
@@ -86,6 +88,7 @@ const WRONG_SHAPE_VALUES: Record<string, unknown[]> = {
 		"1e3"
 	],
 	countsInTotal: ["false", 0, 1, null, [], {}, "sí"],
+	recurringByDefault: ["true", "false", 0, 1, null, [], {}, "sí"],
 	shareType: [null, 9, [], {}, "PERCENT", " fixed "],
 	shareValue: ["9", null, true, [], {}, "abc", 1e20, "50%"],
 	code: [true, [], {}, " mi-codigo ", "mi-código", "Mi-Codigo"],
@@ -102,6 +105,7 @@ const MALFORMED_IDS = [
 const NULLABLE_PATCH_FIELDS = [
 	"sortOrder",
 	"countsInTotal",
+	"recurringByDefault",
 	"shareType",
 	"shareValue"
 ];
@@ -122,6 +126,7 @@ interface SectionBody {
 	type: string;
 	sortOrder: number;
 	countsInTotal: boolean;
+	recurringByDefault: boolean;
 	shareType: string;
 	shareValue: number;
 }
@@ -398,6 +403,7 @@ describe("GET /v1/periods/:year/:month/sections", () => {
 			type: "expense",
 			sortOrder: 1,
 			countsInTotal: false,
+			recurringByDefault: true,
 			shareType: "fixed",
 			shareValue: 150_000
 		});
@@ -415,6 +421,7 @@ describe("GET /v1/periods/:year/:month/sections", () => {
 			type: "expense",
 			sortOrder: 1,
 			countsInTotal: false,
+			recurringByDefault: true,
 			shareType: "fixed",
 			shareValue: 150_000
 		});
@@ -615,6 +622,7 @@ describe("POST /v1/periods/:year/:month/sections", () => {
 				type: "expense",
 				sortOrder: 0,
 				countsInTotal: true,
+				recurringByDefault: false,
 				shareType: "percent",
 				shareValue: 100
 			});
@@ -627,6 +635,7 @@ describe("POST /v1/periods/:year/:month/sections", () => {
 				type: "expense",
 				sortOrder: 0,
 				countsInTotal: true,
+				recurringByDefault: false,
 				shareType: "percent",
 				periodId
 			});
@@ -642,6 +651,7 @@ describe("POST /v1/periods/:year/:month/sections", () => {
 				description: "Lo que entra",
 				sortOrder: 3,
 				countsInTotal: false,
+				recurringByDefault: true,
 				shareType: "fixed",
 				shareValue: 150_000
 			});
@@ -655,12 +665,14 @@ describe("POST /v1/periods/:year/:month/sections", () => {
 				type: "income",
 				sortOrder: 3,
 				countsInTotal: false,
+				recurringByDefault: true,
 				shareType: "fixed",
 				shareValue: 150_000
 			});
 			const [stored] = await sectionsOf(periodId);
 			expect(stored).toMatchObject({
 				countsInTotal: false,
+				recurringByDefault: true,
 				shareType: "fixed",
 				sortOrder: 3
 			});
@@ -1831,6 +1843,7 @@ describe("PATCH /v1/periods/:year/:month/sections/:id", () => {
 			["description", "Otra descripción"],
 			["sortOrder", 7],
 			["countsInTotal", false],
+			["recurringByDefault", true],
 			["shareType", "fixed"],
 			["shareValue", 50]
 		])("edits %s", async (field, value) => {
@@ -1850,6 +1863,7 @@ describe("PATCH /v1/periods/:year/:month/sections/:id", () => {
 				type: "expense",
 				sortOrder: 1,
 				countsInTotal: true,
+				recurringByDefault: false,
 				shareType: "percent",
 				shareValue: 100,
 				[field]: value
@@ -1866,6 +1880,7 @@ describe("PATCH /v1/periods/:year/:month/sections/:id", () => {
 				description: "  Gastos fijos y cuentas  ",
 				sortOrder: 2,
 				countsInTotal: false,
+				recurringByDefault: true,
 				shareType: "fixed",
 				shareValue: 150_000
 			});
@@ -1879,6 +1894,7 @@ describe("PATCH /v1/periods/:year/:month/sections/:id", () => {
 				type: "expense",
 				sortOrder: 2,
 				countsInTotal: false,
+				recurringByDefault: true,
 				shareType: "fixed",
 				shareValue: 150_000
 			});
@@ -1911,6 +1927,7 @@ describe("PATCH /v1/periods/:year/:month/sections/:id", () => {
 				type: "expense",
 				sortOrder: 1,
 				countsInTotal: true,
+				recurringByDefault: false,
 				shareType: "percent",
 				shareValue: 100
 			});

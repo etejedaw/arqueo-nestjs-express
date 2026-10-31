@@ -29,6 +29,7 @@ function buildSection(overrides: Partial<Section> = {}): Section {
 		type: "expense",
 		sortOrder: 0,
 		countsInTotal: true,
+		recurringByDefault: false,
 		shareType: "percent",
 		shareValue: 100,
 		createdAt: TIMESTAMP,
@@ -477,6 +478,7 @@ describe("SectionsService", () => {
 			description: "Cuentas",
 			sortOrder: 3,
 			countsInTotal: false,
+			recurringByDefault: true,
 			shareType: "fixed",
 			shareValue: 5000
 		});
@@ -499,6 +501,7 @@ describe("SectionsService", () => {
 					type: "expense",
 					sortOrder: 3,
 					countsInTotal: false,
+					recurringByDefault: true,
 					shareType: "fixed",
 					shareValue: 5000
 				})
