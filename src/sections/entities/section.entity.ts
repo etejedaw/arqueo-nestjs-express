@@ -31,6 +31,7 @@ export class Section {
 	type: SectionType;
 	@Column({ type: "integer", default: 0 }) sortOrder: number;
 	@Column({ type: "boolean", default: true }) countsInTotal: boolean;
+	@Column({ type: "boolean", default: false }) recurringByDefault: boolean;
 	@Column({
 		type: "enum",
 		enum: SHARE_TYPES,

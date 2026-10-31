@@ -11,6 +11,7 @@ export class SectionResponse {
 	@Expose() readonly type: SectionType;
 	@Expose() readonly sortOrder: number;
 	@Expose() readonly countsInTotal: boolean;
+	@Expose() readonly recurringByDefault: boolean;
 	@Expose() readonly shareType: ShareType;
 	@Expose() readonly shareValue: number;
 }

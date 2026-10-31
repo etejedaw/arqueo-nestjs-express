@@ -46,6 +46,11 @@ export class CreateSectionDto {
 	readonly sortOrder?: number;
 
 	@IsBoolean() @ValidateIf(isDefined) readonly countsInTotal?: boolean;
+
+	@IsBoolean()
+	@ValidateIf(isDefined)
+	readonly recurringByDefault?: boolean;
+
 	@IsIn(SHARE_TYPES) @ValidateIf(isDefined) readonly shareType?: ShareType;
 
 	@Max(MAX_SHARE_VALUE)

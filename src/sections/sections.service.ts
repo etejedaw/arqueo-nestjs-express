@@ -127,6 +127,7 @@ export class SectionsService {
 				type: section.type,
 				sortOrder: section.sortOrder,
 				countsInTotal: section.countsInTotal,
+				recurringByDefault: section.recurringByDefault,
 				shareType: section.shareType,
 				shareValue: section.shareValue
 			})
