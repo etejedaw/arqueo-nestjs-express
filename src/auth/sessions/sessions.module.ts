@@ -5,6 +5,7 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 
 import { sessionsConfig } from "../../common/config/auth.config";
 import { RefreshToken } from "./entities/refresh-token.entity";
+import { ExpiredSessionsCleanupService } from "./expired-sessions-cleanup.service";
 import { SessionsErrorsFilter } from "./sessions.errors";
 import { SessionsService } from "./sessions.service";
 
@@ -15,7 +16,8 @@ import { SessionsService } from "./sessions.service";
 	],
 	providers: [
 		SessionsService,
-		{ provide: APP_FILTER, useClass: SessionsErrorsFilter }
+		{ provide: APP_FILTER, useClass: SessionsErrorsFilter },
+		ExpiredSessionsCleanupService
 	],
 	exports: [SessionsService]
 })

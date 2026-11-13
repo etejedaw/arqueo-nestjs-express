@@ -12,6 +12,7 @@ import {
 	APP_PIPE,
 	Reflector
 } from "@nestjs/core";
+import { ScheduleModule } from "@nestjs/schedule";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { TypeOrmModule } from "@nestjs/typeorm";
 
@@ -35,6 +36,7 @@ import { UsersModule } from "./users/users.module";
 		ConfigModule.forRoot({
 			load: [appConfig, authConfig, corsConfig, databaseConfig]
 		}),
+		ScheduleModule.forRoot(),
 		ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
 		TypeOrmModule.forRootAsync(databaseConfig.asProvider()),
 		UsersModule,
