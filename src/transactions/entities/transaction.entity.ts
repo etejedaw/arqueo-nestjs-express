@@ -11,6 +11,7 @@ import {
 	UpdateDateColumn
 } from "typeorm";
 
+import { TransactionSeries } from "../series/entities/transaction-series.entity";
 import { SHARE_TYPES, ShareType } from "../types/share-type.type";
 import { TransactionItem } from "./transaction-item.entity";
 
@@ -42,6 +43,17 @@ export class Transaction {
 	@Column({ type: "timestamptz", nullable: true }) paidAt: Date | null;
 	@Column({ type: "integer", default: 0 }) sortOrder: number;
 	@Column({ type: "text", nullable: true }) notes: string | null;
+
+	@Index()
+	@Column({ type: "uuid", nullable: true })
+	seriesId: string | null;
+
+	@ManyToOne(() => TransactionSeries, { onDelete: "SET NULL" })
+	@JoinColumn()
+	series: Relation<TransactionSeries> | null;
+
+	@Column({ type: "integer", nullable: true }) installmentNumber:
+		number | null;
 
 	@OneToMany(() => TransactionItem, item => item.transaction)
 	items: Relation<TransactionItem[]>;
