@@ -1,6 +1,8 @@
 import { Expose, Type } from "class-transformer";
 
 import type { ShareType } from "../types/share-type.type";
+import { InstallmentResponse } from "./installment.response";
+import { SeriesResponse } from "./series.response";
 import { TransactionItemResponse } from "./transaction-item.response";
 
 export class TransactionResponse {
@@ -15,6 +17,14 @@ export class TransactionResponse {
 	@Expose() readonly paidAt: Date | null;
 	@Expose() readonly sortOrder: number;
 	@Expose() readonly notes: string | null;
+
+	@Expose()
+	@Type(() => SeriesResponse)
+	readonly series: SeriesResponse | null;
+
+	@Expose()
+	@Type(() => InstallmentResponse)
+	readonly installment: InstallmentResponse | null;
 
 	@Expose()
 	@Type(() => TransactionItemResponse)
