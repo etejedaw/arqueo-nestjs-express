@@ -14,6 +14,9 @@ import {
 } from "class-validator";
 
 import { Trim } from "../../common/decorators/trim.decorator";
+import { ExcludesInstallment } from "../decorators/excludes-installment.decorator";
+import { IsInstallment } from "../decorators/is-installment.decorator";
+import type { Installment } from "../interfaces/installment.interface";
 import {
 	MAX_AMOUNT,
 	MAX_SHARE_VALUE,
@@ -62,4 +65,11 @@ export class CreateTransactionDto {
 	@IsInt()
 	@ValidateIf(isDefined)
 	readonly sortOrder?: number;
+
+	@ExcludesInstallment()
+	@IsBoolean()
+	@ValidateIf(isDefined)
+	readonly recurring?: boolean;
+
+	@IsInstallment() @ValidateIf(isDefined) readonly installment?: Installment;
 }
