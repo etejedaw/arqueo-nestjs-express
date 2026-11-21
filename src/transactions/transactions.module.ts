@@ -7,6 +7,7 @@ import { SectionsModule } from "../sections/sections.module";
 import { UsersModule } from "../users/users.module";
 import { Transaction } from "./entities/transaction.entity";
 import { TransactionItem } from "./entities/transaction-item.entity";
+import { SeriesModule } from "./series/series.module";
 import { TransactionItemsController } from "./transaction-items.controller";
 import { TransactionItemsService } from "./transaction-items.service";
 import { TransactionsController } from "./transactions.controller";
@@ -18,7 +19,8 @@ import { TransactionsService } from "./transactions.service";
 		TypeOrmModule.forFeature([Transaction, TransactionItem]),
 		PeriodsModule,
 		SectionsModule,
-		UsersModule
+		UsersModule,
+		SeriesModule
 	],
 	controllers: [TransactionsController, TransactionItemsController],
 	providers: [
