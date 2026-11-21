@@ -55,11 +55,38 @@ export class InvalidShareError extends DomainError {
 	}
 }
 
+export class InstallmentAlreadySetError extends DomainError {
+	readonly code = "INSTALLMENT_ALREADY_SET";
+
+	constructor(readonly transactionId: string) {
+		super("The transaction is already an installment");
+	}
+}
+
+export class TransactionAlreadyInSeriesError extends DomainError {
+	readonly code = "TRANSACTION_ALREADY_IN_SERIES";
+
+	constructor(readonly transactionId: string) {
+		super("The transaction already belongs to a series");
+	}
+}
+
+export class TransactionSeriesChangedError extends Error {
+	constructor(readonly transactionId: string) {
+		super(
+			"The series of the transaction changed while it was being locked"
+		);
+		this.name = new.target.name;
+	}
+}
+
 export const TransactionsErrorsFilter = createErrorsFilter([
 	[TransactionNotFoundError, HttpStatus.NOT_FOUND],
 	[TransactionItemNotFoundError, HttpStatus.NOT_FOUND],
 	[TransactionAmountFromItemsError, HttpStatus.CONFLICT],
 	[TransactionAmountOutOfRangeError, HttpStatus.UNPROCESSABLE_ENTITY],
 	[TransactionShareOutOfRangeError, HttpStatus.UNPROCESSABLE_ENTITY],
-	[InvalidShareError, HttpStatus.UNPROCESSABLE_ENTITY]
+	[InvalidShareError, HttpStatus.UNPROCESSABLE_ENTITY],
+	[InstallmentAlreadySetError, HttpStatus.CONFLICT],
+	[TransactionAlreadyInSeriesError, HttpStatus.CONFLICT]
 ]);
