@@ -5,11 +5,13 @@ import { CreateBudgetTables1797805436196 } from "./1797805436196-CreateBudgetTab
 import { CreateRefreshTokensTable1797818558903 } from "./1797818558903-CreateRefreshTokensTable";
 import { AddPasswordChangedAtToUsers1797882748188 } from "./1797882748188-AddPasswordChangedAtToUsers";
 import { AddRecurringByDefaultToSections1798232054744 } from "./1798232054744-AddRecurringByDefaultToSections";
+import { CreateTransactionSeries1798232426526 } from "./1798232426526-CreateTransactionSeries";
 
 export const migrations: (new () => MigrationInterface)[] = [
 	CreateUsersTable1789444724360,
 	CreateBudgetTables1797805436196,
 	CreateRefreshTokensTable1797818558903,
 	AddPasswordChangedAtToUsers1797882748188,
-	AddRecurringByDefaultToSections1798232054744
+	AddRecurringByDefaultToSections1798232054744,
+	CreateTransactionSeries1798232426526
 ];
