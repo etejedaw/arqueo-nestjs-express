@@ -3,11 +3,14 @@ import { FILTER_CATCH_EXCEPTIONS } from "@nestjs/common/constants";
 
 import { DomainError } from "../../src/common/errors/domain.error";
 import {
+	InstallmentAlreadySetError,
 	InvalidShareError,
+	TransactionAlreadyInSeriesError,
 	TransactionAmountFromItemsError,
 	TransactionAmountOutOfRangeError,
 	TransactionItemNotFoundError,
 	TransactionNotFoundError,
+	TransactionSeriesChangedError,
 	TransactionsErrorsFilter,
 	TransactionShareOutOfRangeError
 } from "../../src/transactions/transactions.errors";
@@ -59,6 +62,18 @@ describe("transactions errors", () => {
 			statusCode: 422,
 			code: "INVALID_SHARE",
 			message: "The share is not valid for that share type"
+		},
+		{
+			error: new InstallmentAlreadySetError(TRANSACTION_ID),
+			statusCode: 409,
+			code: "INSTALLMENT_ALREADY_SET",
+			message: "The transaction is already an installment"
+		},
+		{
+			error: new TransactionAlreadyInSeriesError(TRANSACTION_ID),
+			statusCode: 409,
+			code: "TRANSACTION_ALREADY_IN_SERIES",
+			message: "The transaction already belongs to a series"
 		}
 	])(
 		"answers $code with status $statusCode and its Spanish message",
@@ -80,6 +95,12 @@ describe("transactions errors", () => {
 			TRANSACTION_ID
 		);
 		expect(new TransactionItemNotFoundError(ITEM_ID).itemId).toBe(ITEM_ID);
+		expect(
+			new InstallmentAlreadySetError(TRANSACTION_ID).transactionId
+		).toBe(TRANSACTION_ID);
+		expect(
+			new TransactionAlreadyInSeriesError(TRANSACTION_ID).transactionId
+		).toBe(TRANSACTION_ID);
 		expect(new InvalidShareError("fixed", null)).toMatchObject({
 			shareType: "fixed",
 			shareValue: null
@@ -98,8 +119,20 @@ describe("transactions errors", () => {
 			TransactionAmountFromItemsError,
 			TransactionAmountOutOfRangeError,
 			TransactionShareOutOfRangeError,
-			InvalidShareError
+			InvalidShareError,
+			InstallmentAlreadySetError,
+			TransactionAlreadyInSeriesError
 		]);
+	});
+
+	it("keeps the series change out of the domain errors, so it never reaches the client as one", () => {
+		const error = new TransactionSeriesChangedError(TRANSACTION_ID);
+
+		expect(error).not.toBeInstanceOf(DomainError);
+		expect(error).toMatchObject({
+			name: "TransactionSeriesChangedError",
+			transactionId: TRANSACTION_ID
+		});
 	});
 });
 

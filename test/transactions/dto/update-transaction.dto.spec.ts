@@ -24,17 +24,33 @@ describe("UpdateTransactionDto", () => {
 				shareValue: 300000,
 				paid: false,
 				notes: "Con boleta",
-				sortOrder: 1
+				sortOrder: 1,
+				recurring: false,
+				installment: { number: 1, total: 12 }
 			})
 		).toEqual([]);
 	});
 
-	it.each(["sectionId", "description", "amount", "paid", "sortOrder"])(
-		"rejects null in %s",
-		async field => {
-			expect(await failingFields({ [field]: null })).toEqual([field]);
-		}
-	);
+	it("keeps recurring: true apart from an installment", async () => {
+		expect(
+			await failingFields({
+				recurring: true,
+				installment: { number: 1, total: 12 }
+			})
+		).toEqual(["recurring"]);
+	});
+
+	it.each([
+		"sectionId",
+		"description",
+		"amount",
+		"paid",
+		"sortOrder",
+		"recurring",
+		"installment"
+	])("rejects null in %s", async field => {
+		expect(await failingFields({ [field]: null })).toEqual([field]);
+	});
 
 	it.each(["shareType", "shareValue", "notes"])(
 		"accepts null in %s",

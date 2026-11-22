@@ -75,7 +75,14 @@ describe("CreateTransactionDto", () => {
 		["notes", "a".repeat(2001), "maxLength"],
 		["sortOrder", -1, "min"],
 		["sortOrder", 2_147_483_648, "max"],
-		["sortOrder", null, "isInt"]
+		["sortOrder", null, "isInt"],
+		["recurring", "true", "isBoolean"],
+		["recurring", null, "isBoolean"],
+		["recurring", 1, "isBoolean"],
+		["installment", null, "isInstallment"],
+		["installment", { number: 0, total: 8 }, "isInstallment"],
+		["installment", { number: 9, total: 8 }, "isInstallment"],
+		["installment", "7/8", "isInstallment"]
 	])("rejects %s with %p by %s", async (field, value, constraint) => {
 		expect(await failures({ ...VALID_BODY, [field]: value })).toEqual({
 			[field]: [constraint]
