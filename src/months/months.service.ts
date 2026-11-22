@@ -41,6 +41,7 @@ export class MonthsService {
 					period.id,
 					manager
 				);
+				await this.transactionsService.carryIntoPeriod(period, manager);
 			}
 
 			return period;
