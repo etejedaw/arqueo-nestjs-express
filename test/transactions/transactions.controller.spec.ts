@@ -67,36 +67,75 @@ describe("TransactionsController", () => {
 			amount: 950000
 		} as CreateTransactionDto;
 
-		await expect(controller.create(USER, 2026, 9, dto)).resolves.toBe(ROW);
+		await expect(controller.create(USER, 2026, 9, dto, {})).resolves.toBe(
+			ROW
+		);
 
 		expect(periodsService.findOne).toHaveBeenCalledWith(USER.id, 2026, 9);
-		expect(transactionsService.create).toHaveBeenCalledWith(PERIOD.id, dto);
+		expect(transactionsService.create).toHaveBeenCalledWith(
+			PERIOD,
+			dto,
+			undefined
+		);
+	});
+
+	it("passes the scope of the query to the transactions service", async () => {
+		const dto = { paid: true } as UpdateTransactionDto;
+
+		await controller.create(USER, 2026, 9, {} as CreateTransactionDto, {
+			scope: "following"
+		});
+		await controller.update(USER, 2026, 9, TRANSACTION_ID, dto, {
+			scope: "following"
+		});
+		await controller.remove(USER, 2026, 9, TRANSACTION_ID, {
+			scope: "following"
+		});
+
+		expect(transactionsService.create).toHaveBeenCalledWith(
+			PERIOD,
+			{},
+			"following"
+		);
+		expect(transactionsService.update).toHaveBeenCalledWith(
+			PERIOD,
+			TRANSACTION_ID,
+			dto,
+			"following"
+		);
+		expect(transactionsService.remove).toHaveBeenCalledWith(
+			PERIOD,
+			TRANSACTION_ID,
+			"following"
+		);
 	});
 
 	it("updates a row of the user's month", async () => {
 		const dto = { paid: true } as UpdateTransactionDto;
 
 		await expect(
-			controller.update(USER, 2026, 9, TRANSACTION_ID, dto)
+			controller.update(USER, 2026, 9, TRANSACTION_ID, dto, {})
 		).resolves.toBe(ROW);
 
 		expect(periodsService.findOne).toHaveBeenCalledWith(USER.id, 2026, 9);
 		expect(transactionsService.update).toHaveBeenCalledWith(
-			PERIOD.id,
+			PERIOD,
 			TRANSACTION_ID,
-			dto
+			dto,
+			undefined
 		);
 	});
 
 	it("removes a row of the user's month", async () => {
 		await expect(
-			controller.remove(USER, 2026, 9, TRANSACTION_ID)
+			controller.remove(USER, 2026, 9, TRANSACTION_ID, {})
 		).resolves.toBeUndefined();
 
 		expect(periodsService.findOne).toHaveBeenCalledWith(USER.id, 2026, 9);
 		expect(transactionsService.remove).toHaveBeenCalledWith(
-			PERIOD.id,
-			TRANSACTION_ID
+			PERIOD,
+			TRANSACTION_ID,
+			undefined
 		);
 	});
 
@@ -109,13 +148,13 @@ describe("TransactionsController", () => {
 			PeriodNotFoundError
 		);
 		await expect(
-			controller.create(USER, 2026, 9, {} as CreateTransactionDto)
+			controller.create(USER, 2026, 9, {} as CreateTransactionDto, {})
 		).rejects.toBeInstanceOf(PeriodNotFoundError);
 		await expect(
-			controller.update(USER, 2026, 9, TRANSACTION_ID, {})
+			controller.update(USER, 2026, 9, TRANSACTION_ID, {}, {})
 		).rejects.toBeInstanceOf(PeriodNotFoundError);
 		await expect(
-			controller.remove(USER, 2026, 9, TRANSACTION_ID)
+			controller.remove(USER, 2026, 9, TRANSACTION_ID, {})
 		).rejects.toBeInstanceOf(PeriodNotFoundError);
 		expect(transactionsService.findAllByPeriod).not.toHaveBeenCalled();
 		expect(transactionsService.create).not.toHaveBeenCalled();
