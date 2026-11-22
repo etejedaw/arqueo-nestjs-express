@@ -9,7 +9,7 @@ import { TransactionItem } from "./entities/transaction-item.entity";
 import { isValidShare, totalItemShare } from "./helpers/my-share.helper";
 import type { ItemsTotal } from "./interfaces/items-total.interface";
 import type { Share } from "./interfaces/share.interface";
-import type { TransactionWithShare } from "./interfaces/transaction-with-share.interface";
+import type { TransactionWithSeries } from "./interfaces/transaction-with-series.interface";
 import { MAX_AMOUNT } from "./transactions.constants";
 import {
 	InvalidShareError,
@@ -33,7 +33,7 @@ export class TransactionItemsService {
 		periodId: string,
 		transactionId: string,
 		createTransactionItemDto: CreateTransactionItemDto
-	): Promise<TransactionWithShare> {
+	): Promise<TransactionWithSeries> {
 		const {
 			shareType = null,
 			shareValue = null,
@@ -69,7 +69,7 @@ export class TransactionItemsService {
 		transactionId: string,
 		itemId: string,
 		updateTransactionItemDto: UpdateTransactionItemDto
-	): Promise<TransactionWithShare> {
+	): Promise<TransactionWithSeries> {
 		return await this.itemsRepository.manager.transaction(async manager => {
 			await this.transactionsService.lockForUpdate(
 				manager,

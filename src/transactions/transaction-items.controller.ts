@@ -18,7 +18,7 @@ import { Serialize } from "../common/decorators/serialize.decorator";
 import { PeriodsService } from "../periods/periods.service";
 import { CreateTransactionItemDto } from "./dto/create-transaction-item.dto";
 import { UpdateTransactionItemDto } from "./dto/update-transaction-item.dto";
-import type { TransactionWithShare } from "./interfaces/transaction-with-share.interface";
+import type { TransactionWithSeries } from "./interfaces/transaction-with-series.interface";
 import { TransactionResponse } from "./responses/transaction.response";
 import { TransactionItemsService } from "./transaction-items.service";
 
@@ -38,7 +38,7 @@ export class TransactionItemsController {
 		@Param("month", ParseIntPipe) month: number,
 		@Param("id", ParseUUIDPipe) id: string,
 		@Body() createTransactionItemDto: CreateTransactionItemDto
-	): Promise<TransactionWithShare> {
+	): Promise<TransactionWithSeries> {
 		const period = await this.periodsService.findOne(user.id, year, month);
 		return await this.transactionItemsService.create(
 			period.id,
@@ -57,7 +57,7 @@ export class TransactionItemsController {
 		@Param("id", ParseUUIDPipe) id: string,
 		@Param("itemId", ParseUUIDPipe) itemId: string,
 		@Body() updateTransactionItemDto: UpdateTransactionItemDto
-	): Promise<TransactionWithShare> {
+	): Promise<TransactionWithSeries> {
 		const period = await this.periodsService.findOne(user.id, year, month);
 		return await this.transactionItemsService.update(
 			period.id,
