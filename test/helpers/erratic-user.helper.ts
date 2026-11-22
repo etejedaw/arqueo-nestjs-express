@@ -44,6 +44,8 @@ export interface RowResponseBody extends Omit<RowState, "items"> {
 	myShare: number;
 	sortOrder: number;
 	notes: string | null;
+	series: unknown;
+	installment: unknown;
 	items: ItemResponseBody[];
 }
 
@@ -350,9 +352,14 @@ export async function playSequence(
 				expectError(response, response.status, codeOf(response));
 			const row = response.status < 300 && expectation.apply?.(response);
 			if (row)
-				expect(response.body).toEqual(
+				expect(listedRow(response.body)).toEqual(
 					expectedRowBody(row, month.sections)
 				);
+			if (
+				row &&
+				(action.kind === "createRow" || action.kind === "patchRow")
+			)
+				expect(response.body).toMatchObject({ propagation: null });
 
 			const rows = await expectMonthInvariants(month);
 			expect(rows).toEqual(
@@ -523,10 +530,21 @@ export function expectedRowBody(
 		paidAt: row.paidAt,
 		sortOrder: 0,
 		notes: null,
+		series: null,
+		installment: null,
 		items: [...row.items]
 			.sort((first, second) => first.date.localeCompare(second.date))
 			.map(item => ({ ...item, myShare: itemShareOf(item) }))
 	};
+}
+
+export function listedRow(body: unknown): unknown {
+	const { propagation: _propagation, ...row } = body as Record<
+		string,
+		unknown
+	>;
+
+	return row;
 }
 
 export function expectRecentPaidAt(paidAt: unknown): void {

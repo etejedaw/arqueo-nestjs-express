@@ -5,6 +5,7 @@ import { Period } from "../../src/periods/entities/period.entity";
 import { Section } from "../../src/sections/entities/section.entity";
 import { Transaction } from "../../src/transactions/entities/transaction.entity";
 import { TransactionItem } from "../../src/transactions/entities/transaction-item.entity";
+import { TransactionSeries } from "../../src/transactions/series/entities/transaction-series.entity";
 import { User } from "../../src/users/entities/user.entity";
 import { testApp } from "./app.helper";
 
@@ -96,6 +97,23 @@ export async function createTransaction(
 		{ sectionId, description: "Arriendo", amount: 973_750 },
 		overrides
 	);
+}
+
+export async function createSeries(
+	userId: string,
+	overrides: DeepPartial<TransactionSeries> = {}
+): Promise<TransactionSeries> {
+	return await insert(
+		TransactionSeries,
+		{ userId, kind: "recurring", installmentTotal: null, endedAt: null },
+		overrides
+	);
+}
+
+export async function seriesById(
+	id: string
+): Promise<TransactionSeries | null> {
+	return await repositoryOf(TransactionSeries).findOne({ where: { id } });
 }
 
 export async function createTransactionItem(
