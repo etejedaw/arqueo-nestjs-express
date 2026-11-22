@@ -71,7 +71,10 @@ describe("MonthsService", () => {
 		copyToPeriod: jest.Mock;
 		findAllByPeriod: jest.Mock;
 	};
-	let transactionsService: { findAllByPeriod: jest.Mock };
+	let transactionsService: {
+		findAllByPeriod: jest.Mock;
+		carryIntoPeriod: jest.Mock;
+	};
 
 	beforeEach(async () => {
 		calls = [];
@@ -91,7 +94,10 @@ describe("MonthsService", () => {
 			})
 		};
 		sectionsService = {
-			copyToPeriod: jest.fn().mockResolvedValue(undefined),
+			copyToPeriod: jest.fn().mockImplementation(() => {
+				calls.push("copyToPeriod");
+				return Promise.resolve();
+			}),
 			findAllByPeriod: jest.fn().mockImplementation(() => {
 				calls.push("findAllSections");
 				return Promise.resolve([SUELDO, HOGAR]);
@@ -101,6 +107,10 @@ describe("MonthsService", () => {
 			findAllByPeriod: jest.fn().mockImplementation(() => {
 				calls.push("findAllRows");
 				return Promise.resolve([ARRIENDO, PAGO]);
+			}),
+			carryIntoPeriod: jest.fn().mockImplementation(() => {
+				calls.push("carryIntoPeriod");
+				return Promise.resolve();
 			})
 		};
 		dataSource = {
@@ -124,10 +134,25 @@ describe("MonthsService", () => {
 		service = moduleRef.get(MonthsService);
 	});
 
-	it("looks up the nearest period before creating the new one", async () => {
+	it("looks up the nearest period, creates the new one, copies its sections and then carries the series", async () => {
 		await service.create(USER_ID, 2026, 6);
 
-		expect(calls).toEqual(["transaction", "findNearest", "create"]);
+		expect(calls).toEqual([
+			"transaction",
+			"findNearest",
+			"create",
+			"copyToPeriod",
+			"carryIntoPeriod"
+		]);
+	});
+
+	it("carries the series into the created period in the same transaction", async () => {
+		await service.create(USER_ID, 2026, 6);
+
+		expect(transactionsService.carryIntoPeriod).toHaveBeenCalledWith(
+			CREATED,
+			manager
+		);
 	});
 
 	it("passes the transaction manager to the three methods", async () => {
@@ -161,6 +186,7 @@ describe("MonthsService", () => {
 
 		await expect(service.create(USER_ID, 2026, 6)).resolves.toBe(CREATED);
 		expect(sectionsService.copyToPeriod).not.toHaveBeenCalled();
+		expect(transactionsService.carryIntoPeriod).not.toHaveBeenCalled();
 	});
 
 	it("propagates the duplicate error without copying", async () => {
@@ -172,6 +198,7 @@ describe("MonthsService", () => {
 			PeriodAlreadyExistsError
 		);
 		expect(sectionsService.copyToPeriod).not.toHaveBeenCalled();
+		expect(transactionsService.carryIntoPeriod).not.toHaveBeenCalled();
 	});
 
 	describe("summarize", () => {
