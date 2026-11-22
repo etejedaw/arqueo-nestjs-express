@@ -134,8 +134,136 @@ describe("Database migrations", () => {
 			]);
 		});
 	});
+
+	describe("transaction_series", () => {
+		it("has its columns with their types and nullability", async () => {
+			expect(await columnsOf("transaction_series")).toEqual([
+				{
+					name: "created_at",
+					type: "timestamp with time zone",
+					nullable: "NO"
+				},
+				{
+					name: "ended_at",
+					type: "timestamp with time zone",
+					nullable: "YES"
+				},
+				{ name: "id", type: "uuid", nullable: "NO" },
+				{ name: "installment_total", type: "integer", nullable: "YES" },
+				{ name: "kind", type: "USER-DEFINED", nullable: "NO" },
+				{
+					name: "updated_at",
+					type: "timestamp with time zone",
+					nullable: "NO"
+				},
+				{ name: "user_id", type: "uuid", nullable: "NO" }
+			]);
+		});
+
+		it("has the series_kind enum with recurring and installment", async () => {
+			const labels = await dataSource().query<{ label: string }[]>(
+				`SELECT e.enumlabel AS label
+				FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+				WHERE t.typname = 'series_kind'
+				ORDER BY e.enumsortorder`
+			);
+
+			expect(labels.map(({ label }) => label)).toEqual([
+				"recurring",
+				"installment"
+			]);
+		});
+
+		it("has its primary key and its foreign key to users that cascades on delete", async () => {
+			expect(await constraintsOf("transaction_series")).toEqual([
+				{
+					name: "fk_transaction_series_user_id",
+					definition:
+						"FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+				},
+				{
+					name: "pk_transaction_series",
+					definition: "PRIMARY KEY (id)"
+				}
+			]);
+		});
+
+		it("has an index on user_id", async () => {
+			expect(await indexesOf("transaction_series")).toEqual([
+				"idx_transaction_series_user_id",
+				"pk_transaction_series"
+			]);
+		});
+	});
+
+	describe("transactions", () => {
+		it("has series_id and installment_number as nullable columns", async () => {
+			const columns = await columnsOf("transactions");
+
+			expect(
+				columns.filter(({ name }) =>
+					["installment_number", "series_id"].includes(name)
+				)
+			).toEqual([
+				{
+					name: "installment_number",
+					type: "integer",
+					nullable: "YES"
+				},
+				{ name: "series_id", type: "uuid", nullable: "YES" }
+			]);
+		});
+
+		it("has a foreign key to its series that leaves the row without series when the series is deleted", async () => {
+			expect(await constraintsOf("transactions")).toContainEqual({
+				name: "fk_transactions_series_id",
+				definition:
+					"FOREIGN KEY (series_id) REFERENCES transaction_series(id) ON DELETE SET NULL"
+			});
+		});
+
+		it("has an index on series_id", async () => {
+			expect(await indexesOf("transactions")).toContain(
+				"idx_transactions_series_id"
+			);
+		});
+	});
 });
 
 function dataSource(): DataSource {
 	return testApp().get(DataSource);
+}
+
+async function columnsOf(table: string) {
+	return await dataSource().query<
+		{ name: string; type: string; nullable: string }[]
+	>(
+		`SELECT column_name AS name, data_type AS type, is_nullable AS nullable
+		FROM information_schema.columns
+		WHERE table_schema = current_schema() AND table_name = $1
+		ORDER BY column_name`,
+		[table]
+	);
+}
+
+async function constraintsOf(table: string) {
+	return await dataSource().query<{ name: string; definition: string }[]>(
+		`SELECT conname AS name, pg_get_constraintdef(oid) AS definition
+		FROM pg_constraint
+		WHERE conrelid = $1::regclass AND contype <> 'n'
+		ORDER BY conname`,
+		[table]
+	);
+}
+
+async function indexesOf(table: string): Promise<string[]> {
+	const indexes = await dataSource().query<{ name: string }[]>(
+		`SELECT indexname AS name
+		FROM pg_indexes
+		WHERE schemaname = current_schema() AND tablename = $1
+		ORDER BY indexname`,
+		[table]
+	);
+
+	return indexes.map(({ name }) => name);
 }
