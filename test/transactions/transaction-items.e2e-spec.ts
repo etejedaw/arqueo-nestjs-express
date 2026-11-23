@@ -17,6 +17,7 @@ import {
 	createErraticMonth,
 	expectMonthInvariants,
 	expectStoredInvariants,
+	listedRow,
 	outcomeOf,
 	PASTED_AMOUNTS,
 	PASTED_DESCRIPTIONS,
@@ -60,12 +61,14 @@ const TRANSACTION_RESPONSE_KEYS = [
 	"amount",
 	"description",
 	"id",
+	"installment",
 	"items",
 	"myShare",
 	"notes",
 	"paid",
 	"paidAt",
 	"sectionId",
+	"series",
 	"shareType",
 	"shareValue",
 	"sortOrder"
@@ -660,6 +663,8 @@ describe("POST /v1/periods/:year/:month/transactions/:id/items", () => {
 				paidAt: null,
 				sortOrder: 0,
 				notes: null,
+				series: null,
+				installment: null,
 				items: [
 					{
 						id: expect.any(String) as string,
@@ -3112,7 +3117,7 @@ describe("PATCH /v1/periods/:year/:month/transactions/:id/items/:itemId with une
 
 			expect(first.status).toBe(200);
 			expect(second.status).toBe(200);
-			expect(second.body).toEqual(first.body);
+			expect(listedRow(second.body)).toEqual(listedRow(first.body));
 			expect((await transactionById(transaction.id))?.amount).toBe(300);
 		});
 
@@ -4106,14 +4111,14 @@ describe("items of an erratic user", () => {
 			expect(deleted.status).toBe(204);
 			expect(afterDelete).toEqual([
 				{
-					...(row.body as TransactionBody),
+					...(listedRow(row.body) as TransactionBody),
 					amount: 45_990,
 					myShare: 22_995
 				}
 			]);
 			expect(restored.status).toBe(200);
-			expect(restored.body).toEqual(row.body);
-			expect(afterRestore).toEqual([row.body]);
+			expect(listedRow(restored.body)).toEqual(listedRow(row.body));
+			expect(afterRestore).toEqual([listedRow(row.body)]);
 		});
 
 		it("goes back to the previous sum when an item is added and deleted right away, also after a double click", async () => {
@@ -4169,7 +4174,7 @@ describe("items of an erratic user", () => {
 			expect(listed[0]).toMatchObject({ amount: 2400 });
 			expect(duplicatedIds).toHaveLength(2);
 			expect(deletedBoth.map(({ status }) => status)).toEqual([204, 204]);
-			expect(rows).toEqual([original.body]);
+			expect(rows).toEqual([listedRow(original.body)]);
 		});
 
 		it("gives the same amount and myShare with a new id when a deleted item is added again with the same data", async () => {
@@ -4214,7 +4219,7 @@ describe("items of an erratic user", () => {
 				items: [firstItem]
 			}).toEqual(first.body);
 			expectError(staleEdit, 404, "TRANSACTION_ITEM_NOT_FOUND");
-			expect(rows).toEqual([again.body]);
+			expect(rows).toEqual([listedRow(again.body)]);
 		});
 
 		it("returns to the original row when an item patch is undone with another patch", async () => {
@@ -4264,8 +4269,8 @@ describe("items of an erratic user", () => {
 			expect(changed.status).toBe(200);
 			expect(changed.body).toMatchObject({ amount: -7, myShare: -3 });
 			expect(undone.status).toBe(200);
-			expect(undone.body).toEqual(created.body);
-			expect(rows).toEqual([created.body]);
+			expect(listedRow(undone.body)).toEqual(listedRow(created.body));
+			expect(rows).toEqual([listedRow(created.body)]);
 		});
 
 		it("keeps the myShare of a row with items when it is moved to a section with another share and moved back", async () => {
@@ -4296,13 +4301,13 @@ describe("items of an erratic user", () => {
 				myShare: 45_001
 			});
 			expect(moved.status).toBe(200);
-			expect(moved.body).toEqual({
+			expect(listedRow(moved.body)).toEqual({
 				...(created.body as TransactionBody),
 				sectionId: fixed.id
 			});
 			expect(movedBack.status).toBe(200);
-			expect(movedBack.body).toEqual(created.body);
-			expect(rows).toEqual([created.body]);
+			expect(listedRow(movedBack.body)).toEqual(listedRow(created.body));
+			expect(rows).toEqual([listedRow(created.body)]);
 		});
 
 		it("never answers 500 and leaves no orphans when the month is deleted while other tabs add, edit and delete items", async () => {
@@ -4498,13 +4503,13 @@ describe("items of an erratic user", () => {
 
 			expect(row.status).toBe(201);
 			expectError(expired, 401, "UNAUTHORIZED");
-			expect(afterExpired).toEqual([row.body]);
+			expect(afterExpired).toEqual([listedRow(row.body)]);
 			expect(added.status).toBe(201);
 			expect(added.body).toMatchObject({
 				amount: 45_990,
 				items: [{ amount: 45_990 }]
 			});
-			expect(afterAdded).toEqual([added.body]);
+			expect(afterAdded).toEqual([listedRow(added.body)]);
 		});
 
 		it("answers 401 when an admin deactivates the user between creating the row and adding items, and the same token goes on once reactivated", async () => {
@@ -4546,7 +4551,7 @@ describe("items of an erratic user", () => {
 			expect(itemsWhileDeactivated).toBe(0);
 			expect(reactivated.status).toBe(204);
 			expect(added.status).toBe(201);
-			expect(afterAdded).toEqual([added.body]);
+			expect(afterAdded).toEqual([listedRow(added.body)]);
 		});
 	});
 });

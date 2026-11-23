@@ -20,6 +20,7 @@ import {
 	expectMonthInvariants,
 	expectRecentPaidAt,
 	expectStoredInvariants,
+	listedRow,
 	outcomeOf,
 	PASTED_AMOUNTS,
 	PASTED_DESCRIPTIONS,
@@ -32,9 +33,12 @@ import {
 import {
 	createPeriod,
 	createSection,
+	createSeries,
 	createTransaction,
 	createTransactionItem,
 	itemsOf,
+	periodsOf,
+	seriesById,
 	transactionById,
 	usersRepository
 } from "../helpers/factories.helper";
@@ -56,6 +60,12 @@ import {
 	setActiveOverHttp,
 	startJourney
 } from "../helpers/journey.helper";
+import {
+	expectSeriesInvariants,
+	seriesIdsOfUser,
+	seriesMonths,
+	storedSeriesRows
+} from "../helpers/series.helper";
 
 const YEAR = 2026;
 const MONTH = 9;
@@ -69,16 +79,23 @@ const TRANSACTION_RESPONSE_KEYS = [
 	"amount",
 	"description",
 	"id",
+	"installment",
 	"items",
 	"myShare",
 	"notes",
 	"paid",
 	"paidAt",
 	"sectionId",
+	"series",
 	"shareType",
 	"shareValue",
 	"sortOrder"
 ];
+const PROPAGATED_TRANSACTION_RESPONSE_KEYS = [
+	...TRANSACTION_RESPONSE_KEYS,
+	"propagation"
+].sort();
+const SERIES_RESPONSE_KEYS = ["endedAt", "id", "kind"];
 const ITEM_RESPONSE_KEYS = [
 	"amount",
 	"date",
@@ -921,6 +938,8 @@ describe("GET /v1/periods/:year/:month/transactions", () => {
 			paidAt: "2026-09-05T22:10:00.000Z",
 			sortOrder: 2,
 			notes: "Depto del centro",
+			series: null,
+			installment: null,
 			items: []
 		});
 	});
@@ -942,6 +961,8 @@ describe("GET /v1/periods/:year/:month/transactions", () => {
 			paidAt: null,
 			sortOrder: 0,
 			notes: null,
+			series: null,
+			installment: null,
 			items: []
 		});
 	});
@@ -1443,7 +1464,9 @@ describe("POST /v1/periods/:year/:month/transactions", () => {
 			);
 
 			expect(response.status).toBe(201);
-			expect(keysOf(response.body)).toEqual(TRANSACTION_RESPONSE_KEYS);
+			expect(keysOf(response.body)).toEqual(
+				PROPAGATED_TRANSACTION_RESPONSE_KEYS
+			);
 			expect(response.body).toEqual({
 				id: expect.any(String) as string,
 				sectionId: section.id,
@@ -1456,7 +1479,10 @@ describe("POST /v1/periods/:year/:month/transactions", () => {
 				paidAt: null,
 				sortOrder: 0,
 				notes: null,
-				items: []
+				series: null,
+				installment: null,
+				items: [],
+				propagation: null
 			});
 			const stored = await transactionById(
 				(response.body as TransactionBody).id
@@ -1501,7 +1527,10 @@ describe("POST /v1/periods/:year/:month/transactions", () => {
 				paidAt: expect.any(String) as string,
 				sortOrder: 4,
 				notes: "Compra grande",
-				items: []
+				series: null,
+				installment: null,
+				items: [],
+				propagation: null
 			});
 			expect(
 				await transactionById((response.body as TransactionBody).id)
@@ -2567,7 +2596,7 @@ describe("POST /v1/periods/:year/:month/transactions with unexpected input", () 
 			expect(await countOf(Transaction)).toBe(0);
 		});
 
-		it("ignores a sectionId or a periodId in the query string", async () => {
+		it("rejects a sectionId or a periodId in the query string and stores nothing", async () => {
 			const { authorization, section } = await setupSection();
 			const other = await setupAnotherUserTransaction();
 
@@ -2580,10 +2609,8 @@ describe("POST /v1/periods/:year/:month/transactions with unexpected input", () 
 				.set("Authorization", authorization)
 				.send(validBody(section.id));
 
-			expect(response.status).toBe(201);
-			expect((response.body as TransactionBody).sectionId).toBe(
-				section.id
-			);
+			expectUnknownFields(response, ["sectionId", "periodId"]);
+			expect(await countOf(Transaction)).toBe(1);
 		});
 	});
 
@@ -2650,7 +2677,9 @@ describe("PATCH /v1/periods/:year/:month/transactions/:id", () => {
 			);
 
 			expect(response.status).toBe(200);
-			expect(keysOf(response.body)).toEqual(TRANSACTION_RESPONSE_KEYS);
+			expect(keysOf(response.body)).toEqual(
+				PROPAGATED_TRANSACTION_RESPONSE_KEYS
+			);
 			expect(response.body).toMatchObject({
 				id: transaction.id,
 				sectionId: section.id,
@@ -2696,7 +2725,10 @@ describe("PATCH /v1/periods/:year/:month/transactions/:id", () => {
 				paidAt: expect.any(String) as string,
 				sortOrder: 9,
 				notes: "Compra grande",
-				items: []
+				series: null,
+				installment: null,
+				items: [],
+				propagation: null
 			});
 			expect(await transactionById(transaction.id)).toMatchObject({
 				sectionId: target.id,
@@ -3841,7 +3873,7 @@ describe("PATCH /v1/periods/:year/:month/transactions/:id with unexpected input"
 
 			expect(first.status).toBe(200);
 			expect(second.status).toBe(200);
-			expect(second.body).toEqual(first.body);
+			expect(listedRow(second.body)).toEqual(listedRow(first.body));
 		});
 
 		it("accepts parallel patches of different fields without failing", async () => {
@@ -4132,7 +4164,7 @@ describe("PATCH /v1/periods/:year/:month/transactions/:id with unexpected input"
 			expectError(response, 404, "PERIOD_NOT_FOUND");
 		});
 
-		it("ignores a userId or a sectionId in the query string", async () => {
+		it("rejects a userId or a sectionId in the query string and changes nothing", async () => {
 			const { authorization, section, transaction } =
 				await setupTransaction();
 			const other = await setupAnotherUserTransaction();
@@ -4143,10 +4175,11 @@ describe("PATCH /v1/periods/:year/:month/transactions/:id with unexpected input"
 				.set("Authorization", authorization)
 				.send({ description: "Cambio" });
 
-			expect(response.status).toBe(200);
-			expect((response.body as TransactionBody).sectionId).toBe(
-				section.id
-			);
+			expectUnknownFields(response, ["userId", "sectionId"]);
+			expect(await transactionById(transaction.id)).toMatchObject({
+				sectionId: section.id,
+				description: transaction.description
+			});
 		});
 	});
 
@@ -4490,7 +4523,7 @@ describe("DELETE /v1/periods/:year/:month/transactions/:id with unexpected input
 		expect(await transactionById(transaction.id)).not.toBeNull();
 	});
 
-	it("ignores a userId in the query string and does not delete the row of another user", async () => {
+	it("rejects a userId in the query string and does not delete the row of another user", async () => {
 		const { authorization, transaction } = await setupTransaction();
 		const other = await setupAnotherUserTransaction();
 
@@ -4499,7 +4532,7 @@ describe("DELETE /v1/periods/:year/:month/transactions/:id with unexpected input
 			.query({ userId: other.user.id })
 			.set("Authorization", authorization);
 
-		expectError(response, 404, "TRANSACTION_NOT_FOUND");
+		expectUnknownFields(response, ["userId"]);
 		expect(await transactionById(other.transaction.id)).not.toBeNull();
 		expect(await transactionById(transaction.id)).not.toBeNull();
 	});
@@ -4556,6 +4589,1393 @@ describe("DELETE /v1/periods/:year/:month/transactions/:id with unexpected input
 	});
 });
 
+describe("POST /v1/periods/:year/:month/transactions in a series", () => {
+	describe("starting a series", () => {
+		it("creates a recurring row in a new series of the user and answers it with its series", async () => {
+			const { user, authorization, sectionIds } =
+				await setupSeriesMonths();
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[MONTH], { recurring: true })
+			);
+
+			expect(response.status).toBe(201);
+			expect(keysOf(response.body)).toEqual(
+				PROPAGATED_TRANSACTION_RESPONSE_KEYS
+			);
+			const body = response.body as SeriesRowBody;
+			expect(body).toMatchObject({
+				series: {
+					id: expect.any(String) as string,
+					kind: "recurring",
+					endedAt: null
+				},
+				installment: null,
+				propagation: null
+			});
+			expect(keysOf(body.series)).toEqual(SERIES_RESPONSE_KEYS);
+			expect(await seriesById(seriesIdOf(response))).toMatchObject({
+				userId: user.id,
+				kind: "recurring",
+				installmentTotal: null,
+				endedAt: null
+			});
+			expect(await seriesMonths(seriesIdOf(response))).toEqual([
+				"2026-09"
+			]);
+			await expectSeriesInvariants();
+		});
+
+		it("creates an installment that keeps only the name in the description", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[MONTH], {
+					description: "CMR",
+					installment: { number: 1, total: 12 }
+				})
+			);
+
+			expect(response.status).toBe(201);
+			expect(response.body).toMatchObject({
+				description: "CMR",
+				series: { kind: "installment", endedAt: null },
+				installment: { number: 1, total: 12 },
+				propagation: null
+			});
+			expect(
+				keysOf((response.body as SeriesRowBody).installment)
+			).toEqual(["number", "total"]);
+			expect(await seriesById(seriesIdOf(response))).toMatchObject({
+				kind: "installment",
+				installmentTotal: 12
+			});
+			expect(
+				await transactionById((response.body as SeriesRowBody).id)
+			).toMatchObject({ description: "CMR", installmentNumber: 1 });
+		});
+
+		it("starts an installment in the middle, 7 of 8, and leaves the series open", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[MONTH], {
+					installment: { number: 7, total: 8 }
+				})
+			);
+
+			expect(response.body).toMatchObject({
+				installment: { number: 7, total: 8 },
+				series: { endedAt: null }
+			});
+		});
+
+		it.each([
+			[{ number: 8, total: 8 }],
+			[{ number: 1, total: 1 }],
+			[{ number: MAX_INT, total: MAX_INT }]
+		])(
+			"closes the series at once with the last installment %p",
+			async installment => {
+				const { authorization, sectionIds } = await setupSeriesMonths();
+
+				const response = await postInSeries(
+					authorization,
+					validBody(sectionIds[MONTH], { installment })
+				);
+
+				expect(response.status).toBe(201);
+				expectRecentTime(
+					(response.body as SeriesRowBody).series?.endedAt ?? null
+				);
+				expect(
+					(await seriesById(seriesIdOf(response)))?.endedAt
+				).toBeInstanceOf(Date);
+				await expectSeriesInvariants();
+			}
+		);
+
+		it("creates an installment also when recurring: false comes along", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[MONTH], {
+					recurring: false,
+					installment: { number: 2, total: 6 }
+				})
+			);
+
+			expect(response.status).toBe(201);
+			expect(response.body).toMatchObject({
+				series: { kind: "installment" },
+				installment: { number: 2, total: 6 }
+			});
+		});
+
+		it("creates a row without series with recurring: false", async () => {
+			const { user, authorization, sectionIds } =
+				await setupSeriesMonths();
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[MONTH], { recurring: false })
+			);
+
+			expect(response.status).toBe(201);
+			expect(response.body).toMatchObject({
+				series: null,
+				installment: null,
+				propagation: null
+			});
+			expect(await seriesIdsOfUser(user.id)).toEqual([]);
+		});
+
+		it("starts a new series for each row, also with the same data", async () => {
+			const { user, authorization, sectionIds } =
+				await setupSeriesMonths();
+			const body = validBody(sectionIds[MONTH], { recurring: true });
+
+			const first = await postInSeries(authorization, body);
+			const second = await postInSeries(authorization, body);
+
+			expect(seriesIdOf(first)).not.toBe(seriesIdOf(second));
+			expect(await seriesIdsOfUser(user.id)).toHaveLength(2);
+		});
+
+		it("gives each of two parallel identical requests its own series", async () => {
+			const { user, authorization, sectionIds } =
+				await setupSeriesMonths();
+			const body = validBody(sectionIds[MONTH], { recurring: true });
+
+			const responses = await Promise.all([
+				postInSeries(authorization, body, "following"),
+				postInSeries(authorization, body, "following")
+			]);
+
+			expect(responses.map(({ status }) => status)).toEqual([201, 201]);
+			expect(await seriesIdsOfUser(user.id)).toHaveLength(2);
+			for (const response of responses)
+				expect(await seriesMonths(seriesIdOf(response))).toEqual([
+					"2026-09",
+					"2026-10",
+					"2026-11"
+				]);
+			await expectSeriesInvariants();
+		});
+	});
+
+	describe("following months", () => {
+		it("copies a recurring row into each following month of the user, unpaid and in the section with the same code", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[MONTH], {
+					description: "Internet",
+					amount: 25_990,
+					shareType: "fixed",
+					shareValue: 10_000,
+					sortOrder: 2,
+					notes: "Plan fibra",
+					paid: true,
+					recurring: true
+				}),
+				"following"
+			);
+
+			expect(response.status).toBe(201);
+			expect((response.body as SeriesRowBody).propagation).toEqual({
+				applied: [
+					{ year: YEAR, month: 10 },
+					{ year: YEAR, month: 11 }
+				],
+				skipped: []
+			});
+			const rows = await storedSeriesRows(seriesIdOf(response));
+			expect(rows.map(({ month }) => month)).toEqual([9, 10, 11]);
+			for (const row of rows.slice(1))
+				expect(row).toMatchObject({
+					sectionId: sectionIds[row.month],
+					description: "Internet",
+					amount: 25_990,
+					shareType: "fixed",
+					shareValue: 10_000,
+					sortOrder: 2,
+					notes: "Plan fibra",
+					paid: false,
+					paidAt: null,
+					installmentNumber: null,
+					items: 0
+				});
+			await expectSeriesInvariants();
+		});
+
+		it("skips a following month without the section and lists it", async () => {
+			const { user, authorization, sectionIds } =
+				await setupSeriesMonths();
+			const december = await createPeriod(user.id, YEAR, 12);
+			await createSection(december.id, { code: "otra" });
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[MONTH], { recurring: true }),
+				"following"
+			);
+
+			expect((response.body as SeriesRowBody).propagation).toEqual({
+				applied: [
+					{ year: YEAR, month: 10 },
+					{ year: YEAR, month: 11 }
+				],
+				skipped: [{ year: YEAR, month: 12 }]
+			});
+			expect(await seriesMonths(seriesIdOf(response))).toEqual([
+				"2026-09",
+				"2026-10",
+				"2026-11"
+			]);
+		});
+
+		it("numbers the installments by month and stops at the total, closing the series", async () => {
+			const { user, authorization, sectionIds } =
+				await setupSeriesMonths();
+			const december = await createPeriod(user.id, YEAR, 12);
+			await createSection(december.id, { code: "hogar" });
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[MONTH], {
+					description: "CMR",
+					installment: { number: 1, total: 3 }
+				}),
+				"following"
+			);
+
+			expectRecentTime(
+				(response.body as SeriesRowBody).series?.endedAt ?? null
+			);
+			expect(response.body).toMatchObject({
+				installment: { number: 1, total: 3 },
+				propagation: {
+					applied: [
+						{ year: YEAR, month: 10 },
+						{ year: YEAR, month: 11 }
+					],
+					skipped: []
+				}
+			});
+			expect(
+				(await storedSeriesRows(seriesIdOf(response))).map(
+					({ month, installmentNumber }) => [month, installmentNumber]
+				)
+			).toEqual([
+				[9, 1],
+				[10, 2],
+				[11, 3]
+			]);
+			expect(
+				(await seriesById(seriesIdOf(response)))?.endedAt
+			).toBeInstanceOf(Date);
+			await expectSeriesInvariants();
+		});
+
+		it("numbers the installments by the distance in months across a missing month", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const september = await createPeriod(user.id, YEAR, MONTH);
+			const section = await createSection(september.id, {
+				code: "hogar"
+			});
+			const november = await createPeriod(user.id, YEAR, 11);
+			await createSection(november.id, { code: "hogar" });
+
+			const response = await postInSeries(
+				authorization,
+				validBody(section.id, { installment: { number: 2, total: 6 } }),
+				"following"
+			);
+
+			expect(
+				(await storedSeriesRows(seriesIdOf(response))).map(
+					({ month, installmentNumber }) => [month, installmentNumber]
+				)
+			).toEqual([
+				[9, 2],
+				[11, 4]
+			]);
+		});
+
+		it("ignores the scope for a row without series", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[MONTH]),
+				"following"
+			);
+
+			expect(response.status).toBe(201);
+			expect(response.body).toMatchObject({
+				series: null,
+				propagation: null
+			});
+			expect(await countOf(Transaction)).toBe(1);
+		});
+
+		it("answers propagation null with scope=this", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[MONTH], { recurring: true }),
+				"this"
+			);
+
+			expect((response.body as SeriesRowBody).propagation).toBeNull();
+			expect(await seriesMonths(seriesIdOf(response))).toEqual([
+				"2026-09"
+			]);
+		});
+
+		it("does not touch the previous months nor the months of another user", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+			const other = await setupSeriesMonths();
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[MONTH], { recurring: true }),
+				"following"
+			);
+
+			expect(await seriesMonths(seriesIdOf(response))).toEqual([
+				"2026-09",
+				"2026-10",
+				"2026-11"
+			]);
+			for (const month of [8, 9, 10, 11])
+				expect(await monthRows(other.authorization, month)).toEqual([]);
+			expect(await monthRows(authorization, 8)).toEqual([]);
+		});
+	});
+
+	describe("invalid input", () => {
+		it.each(["true", 1, 0, null, [], {}, [true]])(
+			"answers 422 for recurring %p and stores nothing",
+			async recurring => {
+				const { authorization, sectionIds } = await setupSeriesMonths();
+
+				const response = await postInSeries(
+					authorization,
+					validBody(sectionIds[MONTH], { recurring })
+				);
+
+				expectValidationError(response, ["recurring"]);
+				expect(await countOf(Transaction)).toBe(0);
+			}
+		);
+
+		it.each([
+			null,
+			{},
+			{ number: 0, total: 8 },
+			{ number: 9, total: 8 },
+			{ number: -1, total: 8 },
+			{ number: 1, total: 0 },
+			{ number: 1.5, total: 8 },
+			{ number: "1", total: "8" },
+			{ number: 1 },
+			{ total: 8 },
+			{ number: 1, total: 8, seriesId: UNKNOWN_ID },
+			{ number: 1, total: MAX_INT + 1 },
+			[1, 8],
+			"1/8",
+			8,
+			true
+		])(
+			"answers 422 for the installment %p and stores nothing",
+			async installment => {
+				const { user, authorization, sectionIds } =
+					await setupSeriesMonths();
+
+				const response = await postInSeries(
+					authorization,
+					validBody(sectionIds[MONTH], { installment })
+				);
+
+				expectValidationError(response, ["installment"]);
+				expect(await countOf(Transaction)).toBe(0);
+				expect(await seriesIdsOfUser(user.id)).toEqual([]);
+			}
+		);
+
+		it("answers 422 for recurring: true together with an installment", async () => {
+			const { user, authorization, sectionIds } =
+				await setupSeriesMonths();
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[MONTH], {
+					recurring: true,
+					installment: { number: 1, total: 12 }
+				}),
+				"following"
+			);
+
+			expectValidationError(response, ["recurring"]);
+			expect(await countOf(Transaction)).toBe(0);
+			expect(await seriesIdsOfUser(user.id)).toEqual([]);
+		});
+
+		it.each(["seriesId", "installmentNumber", "series"])(
+			"answers 422 for %p in the body: the series is never chosen by the client",
+			async field => {
+				const { authorization, sectionIds } = await setupSeriesMonths();
+
+				const response = await postInSeries(
+					authorization,
+					validBody(sectionIds[MONTH], {
+						recurring: true,
+						[field]: UNKNOWN_ID
+					})
+				);
+
+				expectUnknownFields(response, [field]);
+				expect(await countOf(Transaction)).toBe(0);
+			}
+		);
+
+		it.each(["", "This", "FOLLOWING", "all", "next", "null"])(
+			"answers 422 for the scope %p and stores nothing",
+			async scope => {
+				const { authorization, sectionIds } = await setupSeriesMonths();
+
+				const response = await postInSeries(
+					authorization,
+					validBody(sectionIds[MONTH], { recurring: true }),
+					scope
+				);
+
+				expectValidationError(response, ["scope"]);
+				expect(await countOf(Transaction)).toBe(0);
+			}
+		);
+
+		it("answers 422 for the scope sent twice", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+
+			const response = await api()
+				.post(
+					`${transactionsPath(YEAR, MONTH)}?scope=this&scope=following`
+				)
+				.set("Authorization", authorization)
+				.send(validBody(sectionIds[MONTH], { recurring: true }));
+
+			expectValidationError(response, ["scope"]);
+			expect(await countOf(Transaction)).toBe(0);
+		});
+
+		it("answers 404 for a section of another month and starts no series", async () => {
+			const { user, authorization, sectionIds } =
+				await setupSeriesMonths();
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[10], { recurring: true }),
+				"following"
+			);
+
+			expectError(response, 404, "SECTION_NOT_FOUND");
+			expect(await countOf(Transaction)).toBe(0);
+			expect(await seriesIdsOfUser(user.id)).toEqual([]);
+		});
+	});
+});
+
+describe("GET /v1/periods/:year/:month/transactions in a series", () => {
+	it("lists each row with its series and its installment", async () => {
+		const { user, authorization, sectionIds } = await setupSeriesMonths();
+		const series = await createSeries(user.id, {
+			kind: "installment",
+			installmentTotal: 12
+		});
+		const installment = await createTransaction(sectionIds[MONTH], {
+			seriesId: series.id,
+			installmentNumber: 4,
+			description: "CMR"
+		});
+		const plain = await createTransaction(sectionIds[MONTH], {
+			description: "Feria",
+			sortOrder: 1
+		});
+
+		const rows = (await monthRows(
+			authorization
+		)) as unknown as SeriesRowBody[];
+
+		expect(
+			rows.map(({ id, series: rowSeries, installment: number }) => ({
+				id,
+				series: rowSeries,
+				installment: number
+			}))
+		).toEqual([
+			{
+				id: installment.id,
+				series: { id: series.id, kind: "installment", endedAt: null },
+				installment: { number: 4, total: 12 }
+			},
+			{ id: plain.id, series: null, installment: null }
+		]);
+	});
+});
+
+describe("PATCH /v1/periods/:year/:month/transactions/:id in a series", () => {
+	describe("following months", () => {
+		it("applies the description, the amount and the share to the rows of the series in the following months, also those edited by hand", async () => {
+			const { authorization, series, rows } = await setupSeriesRows();
+			await transactionsRepository().update(rows[10].id, {
+				description: "Editada a mano",
+				amount: 1
+			});
+
+			const response = await patchInSeries(
+				authorization,
+				rows[MONTH].id,
+				{
+					description: "Arriendo con reajuste",
+					amount: 980_000,
+					shareType: "fixed",
+					shareValue: 490_000
+				},
+				"following"
+			);
+
+			expect(response.status).toBe(200);
+			expect(keysOf(response.body)).toEqual(
+				PROPAGATED_TRANSACTION_RESPONSE_KEYS
+			);
+			expect((response.body as SeriesRowBody).propagation).toEqual({
+				applied: [
+					{ year: YEAR, month: 10 },
+					{ year: YEAR, month: 11 }
+				],
+				skipped: []
+			});
+			expect(
+				(await storedSeriesRows(series.id)).map(
+					({ month, description, amount, shareType, shareValue }) => [
+						month,
+						description,
+						amount,
+						shareType,
+						shareValue
+					]
+				)
+			).toEqual([
+				[8, "Arriendo", 950_000, null, null],
+				[9, "Arriendo con reajuste", 980_000, "fixed", 490_000],
+				[10, "Arriendo con reajuste", 980_000, "fixed", 490_000],
+				[11, "Arriendo con reajuste", 980_000, "fixed", 490_000]
+			]);
+		});
+
+		it("never applies the notes, the payment nor the order to the following months", async () => {
+			const { authorization, series, rows } = await setupSeriesRows();
+
+			const response = await patchInSeries(
+				authorization,
+				rows[MONTH].id,
+				{
+					description: "Luz",
+					notes: "Con boleta",
+					paid: true,
+					sortOrder: 7
+				},
+				"following"
+			);
+
+			expect(response.status).toBe(200);
+			expect(
+				(await storedSeriesRows(series.id)).map(
+					({ month, description, notes, paid, sortOrder }) => [
+						month,
+						description,
+						notes,
+						paid,
+						sortOrder
+					]
+				)
+			).toEqual([
+				[8, "Arriendo", null, false, 0],
+				[9, "Luz", "Con boleta", true, 7],
+				[10, "Luz", null, false, 0],
+				[11, "Luz", null, false, 0]
+			]);
+		});
+
+		it("applies the share of the row as a pair when only its type is sent", async () => {
+			const { authorization, series, rows } = await setupSeriesRows({
+				shareType: "percent",
+				shareValue: 30
+			});
+			await transactionsRepository().update(rows[10].id, {
+				shareType: null,
+				shareValue: null
+			});
+
+			const response = await patchInSeries(
+				authorization,
+				rows[MONTH].id,
+				{ shareType: "fixed" },
+				"following"
+			);
+
+			expect(response.status).toBe(200);
+			expect(
+				(await storedSeriesRows(series.id))
+					.slice(1)
+					.map(({ shareType, shareValue }) => [shareType, shareValue])
+			).toEqual([
+				["fixed", 30],
+				["fixed", 30],
+				["fixed", 30]
+			]);
+		});
+
+		it("moves the following rows to the section with the same code and skips a month without it", async () => {
+			const { user, authorization, series, rows } =
+				await setupSeriesRows();
+			const septemberTarget = await createSection(
+				(await periodOf(user.id, MONTH)).id,
+				{ code: "servicios" }
+			);
+			const octoberTarget = await createSection(
+				(await periodOf(user.id, 10)).id,
+				{ code: "servicios" }
+			);
+
+			const response = await patchInSeries(
+				authorization,
+				rows[MONTH].id,
+				{ sectionId: septemberTarget.id, description: "Agua" },
+				"following"
+			);
+
+			expect(response.status).toBe(200);
+			expect((response.body as SeriesRowBody).propagation).toEqual({
+				applied: [{ year: YEAR, month: 10 }],
+				skipped: [{ year: YEAR, month: 11 }]
+			});
+			expect(
+				(await storedSeriesRows(series.id)).map(
+					({ month, code, sectionId, description }) => [
+						month,
+						code,
+						sectionId === octoberTarget.id ||
+							sectionId === septemberTarget.id,
+						description
+					]
+				)
+			).toEqual([
+				[8, "hogar", false, "Arriendo"],
+				[9, "servicios", true, "Agua"],
+				[10, "servicios", true, "Agua"],
+				[11, "hogar", false, "Arriendo"]
+			]);
+		});
+
+		it("keeps the amount of a following row with items and changes the rest of it", async () => {
+			const { authorization, series, rows } = await setupSeriesRows();
+			await createTransactionItem(rows[10].id, { amount: 45_990 });
+			await transactionsRepository().update(rows[10].id, {
+				amount: 45_990
+			});
+
+			const response = await patchInSeries(
+				authorization,
+				rows[MONTH].id,
+				{ description: "Supermercado", amount: 120_000 },
+				"following"
+			);
+
+			expect((response.body as SeriesRowBody).propagation).toEqual({
+				applied: [
+					{ year: YEAR, month: 10 },
+					{ year: YEAR, month: 11 }
+				],
+				skipped: []
+			});
+			expect(
+				(await storedSeriesRows(series.id)).map(
+					({ month, description, amount }) => [
+						month,
+						description,
+						amount
+					]
+				)
+			).toEqual([
+				[8, "Arriendo", 950_000],
+				[9, "Supermercado", 120_000],
+				[10, "Supermercado", 45_990],
+				[11, "Supermercado", 120_000]
+			]);
+			await expectStoredInvariants();
+		});
+
+		it("changes only the row with scope=this", async () => {
+			const { authorization, series, rows } = await setupSeriesRows();
+
+			const response = await patchInSeries(
+				authorization,
+				rows[MONTH].id,
+				{ description: "Solo septiembre" },
+				"this"
+			);
+
+			expect((response.body as SeriesRowBody).propagation).toBeNull();
+			expect(
+				(await storedSeriesRows(series.id)).map(
+					({ description }) => description
+				)
+			).toEqual(["Arriendo", "Solo septiembre", "Arriendo", "Arriendo"]);
+		});
+
+		it("answers empty lists when nothing that propagates comes in the body", async () => {
+			const { authorization, series, rows } = await setupSeriesRows();
+
+			const response = await patchInSeries(
+				authorization,
+				rows[MONTH].id,
+				{ paid: true },
+				"following"
+			);
+
+			expect((response.body as SeriesRowBody).propagation).toEqual({
+				applied: [],
+				skipped: []
+			});
+			expect(
+				(await storedSeriesRows(series.id)).map(({ paid }) => paid)
+			).toEqual([false, true, false, false]);
+		});
+
+		it("ignores the scope for a row without series", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+			const row = await createTransaction(sectionIds[MONTH]);
+			const other = await createTransaction(sectionIds[10]);
+
+			const response = await patchInSeries(
+				authorization,
+				row.id,
+				{ description: "Feria" },
+				"following"
+			);
+
+			expect(response.status).toBe(200);
+			expect(response.body).toMatchObject({
+				description: "Feria",
+				series: null,
+				propagation: null
+			});
+			expect((await transactionById(other.id))?.description).toBe(
+				"Arriendo"
+			);
+		});
+
+		it("answers 409 for a different amount on a row with items and applies nothing", async () => {
+			const { authorization, series, rows } = await setupSeriesRows();
+			await createTransactionItem(rows[MONTH].id, { amount: 950_000 });
+
+			const response = await patchInSeries(
+				authorization,
+				rows[MONTH].id,
+				{ description: "Cambio", amount: 1 },
+				"following"
+			);
+
+			expectError(response, 409, "TRANSACTION_AMOUNT_FROM_ITEMS");
+			expect(
+				(await storedSeriesRows(series.id)).map(
+					({ description }) => description
+				)
+			).toEqual(["Arriendo", "Arriendo", "Arriendo", "Arriendo"]);
+		});
+
+		it("answers 422 for an invalid share and applies nothing", async () => {
+			const { authorization, series, rows } = await setupSeriesRows();
+
+			const response = await patchInSeries(
+				authorization,
+				rows[MONTH].id,
+				{
+					description: "Cambio",
+					shareType: "percent",
+					shareValue: 101
+				},
+				"following"
+			);
+
+			expectError(response, 422);
+			expect(
+				(await storedSeriesRows(series.id)).map(
+					({ description }) => description
+				)
+			).toEqual(["Arriendo", "Arriendo", "Arriendo", "Arriendo"]);
+		});
+	});
+
+	describe("recurring and installment", () => {
+		it("starts a recurring series for a row without series and copies it with scope=following", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+			const row = await createTransaction(sectionIds[MONTH], {
+				description: "Internet"
+			});
+
+			const response = await patchInSeries(
+				authorization,
+				row.id,
+				{ recurring: true, amount: 25_990 },
+				"following"
+			);
+
+			expect(response.status).toBe(200);
+			expect(response.body).toMatchObject({
+				series: { kind: "recurring", endedAt: null },
+				installment: null,
+				propagation: {
+					applied: [
+						{ year: YEAR, month: 10 },
+						{ year: YEAR, month: 11 }
+					],
+					skipped: []
+				}
+			});
+			expect(
+				(await storedSeriesRows(seriesIdOf(response))).map(
+					({ month, description, amount }) => [
+						month,
+						description,
+						amount
+					]
+				)
+			).toEqual([
+				[9, "Internet", 25_990],
+				[10, "Internet", 25_990],
+				[11, "Internet", 25_990]
+			]);
+			await expectSeriesInvariants();
+		});
+
+		it("starts a recurring series only for the row with scope=this", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+			const row = await createTransaction(sectionIds[MONTH]);
+
+			const response = await patchInSeries(authorization, row.id, {
+				recurring: true
+			});
+
+			expect(response.body).toMatchObject({
+				series: { kind: "recurring" },
+				propagation: null
+			});
+			expect(await seriesMonths(seriesIdOf(response))).toEqual([
+				"2026-09"
+			]);
+		});
+
+		it("does nothing with recurring: true on a row of an open recurring series", async () => {
+			const { user, authorization, series, rows } =
+				await setupSeriesRows();
+
+			const response = await patchInSeries(
+				authorization,
+				rows[MONTH].id,
+				{
+					recurring: true
+				}
+			);
+
+			expect(response.status).toBe(200);
+			expect(seriesIdOf(response)).toBe(series.id);
+			expect(await seriesIdsOfUser(user.id)).toEqual([series.id]);
+			expect(await seriesMonths(series.id)).toHaveLength(4);
+		});
+
+		it("moves the row to a new recurring series when its series ended", async () => {
+			const { user, authorization, series, rows } = await setupSeriesRows(
+				{},
+				{ endedAt: new Date("2026-09-30T12:00:00.000Z") }
+			);
+
+			const response = await patchInSeries(
+				authorization,
+				rows[MONTH].id,
+				{ recurring: true },
+				"following"
+			);
+
+			expect(response.status).toBe(200);
+			const newSeriesId = seriesIdOf(response);
+			expect(newSeriesId).not.toBe(series.id);
+			expect(await seriesIdsOfUser(user.id)).toHaveLength(2);
+			expect(await seriesMonths(series.id)).toEqual([
+				"2026-08",
+				"2026-10",
+				"2026-11"
+			]);
+			expect(await seriesMonths(newSeriesId)).toEqual([
+				"2026-09",
+				"2026-10",
+				"2026-11"
+			]);
+		});
+
+		it("converts a row without series into an installment and numbers the following months", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+			const row = await createTransaction(sectionIds[MONTH], {
+				description: "Notebook"
+			});
+
+			const response = await patchInSeries(
+				authorization,
+				row.id,
+				{ installment: { number: 5, total: 6 } },
+				"following"
+			);
+
+			expectRecentTime(
+				(response.body as SeriesRowBody).series?.endedAt ?? null
+			);
+			expect(response.body).toMatchObject({
+				series: { kind: "installment" },
+				installment: { number: 5, total: 6 },
+				propagation: {
+					applied: [{ year: YEAR, month: 10 }],
+					skipped: []
+				}
+			});
+			expect(
+				(await storedSeriesRows(seriesIdOf(response))).map(
+					({ month, installmentNumber }) => [month, installmentNumber]
+				)
+			).toEqual([
+				[9, 5],
+				[10, 6]
+			]);
+			expect(
+				(await seriesById(seriesIdOf(response)))?.endedAt
+			).toBeInstanceOf(Date);
+			await expectSeriesInvariants();
+		});
+
+		it.each([
+			[
+				"recurring: true",
+				"installment",
+				{ recurring: true },
+				"INSTALLMENT_ALREADY_SET"
+			],
+			[
+				"an installment",
+				"installment",
+				{ installment: { number: 1, total: 3 } },
+				"INSTALLMENT_ALREADY_SET"
+			],
+			[
+				"an installment",
+				"recurring",
+				{ installment: { number: 1, total: 3 } },
+				"TRANSACTION_ALREADY_IN_SERIES"
+			]
+		] as const)(
+			"answers 409 for %s on a row of a %s series and changes nothing",
+			async (_label, kind, body, code) => {
+				const { user, authorization, series, rows } =
+					await setupSeriesRows(
+						{
+							installmentNumber: kind === "installment" ? 1 : null
+						},
+						kind === "installment"
+							? { kind, installmentTotal: 12 }
+							: { kind }
+					);
+
+				const response = await patchInSeries(
+					authorization,
+					rows[MONTH].id,
+					{ ...body, description: "No se aplica" },
+					"following"
+				);
+
+				expectError(response, 409, code);
+				expect(await seriesIdsOfUser(user.id)).toEqual([series.id]);
+				expect(
+					(await storedSeriesRows(series.id)).map(
+						({ description }) => description
+					)
+				).toEqual(["Arriendo", "Arriendo", "Arriendo", "Arriendo"]);
+			}
+		);
+
+		it("answers 409 for recurring: true on a row of an ended installment", async () => {
+			const { authorization, rows } = await setupSeriesRows(
+				{ installmentNumber: 12 },
+				{
+					kind: "installment",
+					installmentTotal: 12,
+					endedAt: new Date("2026-09-30T12:00:00.000Z")
+				}
+			);
+
+			const response = await patchInSeries(
+				authorization,
+				rows[MONTH].id,
+				{
+					recurring: true
+				}
+			);
+
+			expectError(response, 409, "INSTALLMENT_ALREADY_SET");
+		});
+
+		it.each(["this", "following"] as const)(
+			"ends the series with recurring: false and deletes its following rows, keeping the row in it, with scope=%s",
+			async scope => {
+				const { authorization, series, rows } = await setupSeriesRows();
+
+				const response = await patchInSeries(
+					authorization,
+					rows[MONTH].id,
+					{ recurring: false },
+					scope
+				);
+
+				expect(response.status).toBe(200);
+				const body = response.body as SeriesRowBody;
+				expect(body.series?.id).toBe(series.id);
+				expectRecentTime(body.series?.endedAt ?? null);
+				expect(body.propagation).toEqual(
+					scope === "following"
+						? {
+								applied: [
+									{ year: YEAR, month: 10 },
+									{ year: YEAR, month: 11 }
+								],
+								skipped: []
+							}
+						: null
+				);
+				expect(await seriesMonths(series.id)).toEqual([
+					"2026-08",
+					"2026-09"
+				]);
+			}
+		);
+
+		it("does nothing with recurring: false on a row without series", async () => {
+			const { user, authorization, sectionIds } =
+				await setupSeriesMonths();
+			const row = await createTransaction(sectionIds[MONTH]);
+
+			const response = await patchInSeries(authorization, row.id, {
+				recurring: false
+			});
+
+			expect(response.status).toBe(200);
+			expect(response.body).toMatchObject({
+				series: null,
+				propagation: null
+			});
+			expect(await seriesIdsOfUser(user.id)).toEqual([]);
+		});
+
+		it("answers 422 for recurring: true together with an installment", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+			const row = await createTransaction(sectionIds[MONTH]);
+
+			const response = await patchInSeries(authorization, row.id, {
+				recurring: true,
+				installment: { number: 1, total: 2 }
+			});
+
+			expectValidationError(response, ["recurring"]);
+			expect((await transactionById(row.id))?.seriesId).toBeNull();
+		});
+
+		it.each([null, { number: 3, total: 2 }, "1/2"])(
+			"answers 422 for the installment %p",
+			async installment => {
+				const { authorization, sectionIds } = await setupSeriesMonths();
+				const row = await createTransaction(sectionIds[MONTH]);
+
+				const response = await patchInSeries(authorization, row.id, {
+					installment
+				});
+
+				expectValidationError(response, ["installment"]);
+			}
+		);
+
+		it.each(["", "both", "Following"])(
+			"answers 422 for the scope %p and changes nothing",
+			async scope => {
+				const { authorization, series, rows } = await setupSeriesRows();
+
+				const response = await patchInSeries(
+					authorization,
+					rows[MONTH].id,
+					{ description: "Cambio" },
+					scope
+				);
+
+				expectValidationError(response, ["scope"]);
+				expect(
+					(await storedSeriesRows(series.id)).map(
+						({ description }) => description
+					)
+				).toEqual(["Arriendo", "Arriendo", "Arriendo", "Arriendo"]);
+			}
+		);
+
+		it("answers 404 for a row of another month, whatever the scope", async () => {
+			const { authorization, rows } = await setupSeriesRows();
+
+			const response = await patchInSeries(
+				authorization,
+				rows[10].id,
+				{ recurring: false },
+				"following"
+			);
+
+			expectError(response, 404, "TRANSACTION_NOT_FOUND");
+		});
+	});
+
+	describe("repeated and parallel requests", () => {
+		it("answers 200 and 409 to a double click that converts a row into an installment, with a single series", async () => {
+			const { user, authorization, sectionIds } =
+				await setupSeriesMonths();
+			const row = await createTransaction(sectionIds[MONTH]);
+			const body = { installment: { number: 1, total: 6 } };
+
+			const responses = await Promise.all([
+				patchInSeries(authorization, row.id, body, "following"),
+				patchInSeries(authorization, row.id, body, "following")
+			]);
+
+			expect(responses.map(outcomeOf).sort()).toEqual([
+				"200",
+				"409 INSTALLMENT_ALREADY_SET"
+			]);
+			const [seriesId] = await seriesIdsOfUser(user.id);
+			expect(await seriesIdsOfUser(user.id)).toHaveLength(1);
+			expect(await seriesMonths(seriesId)).toEqual([
+				"2026-09",
+				"2026-10",
+				"2026-11"
+			]);
+			await expectSeriesInvariants();
+		});
+
+		it("answers 200 to both clicks that make a row recurring, with a single series and one row per month", async () => {
+			const { user, authorization, sectionIds } =
+				await setupSeriesMonths();
+			const row = await createTransaction(sectionIds[MONTH]);
+
+			const responses = await Promise.all([
+				patchInSeries(
+					authorization,
+					row.id,
+					{ recurring: true },
+					"following"
+				),
+				patchInSeries(
+					authorization,
+					row.id,
+					{ recurring: true },
+					"following"
+				)
+			]);
+
+			expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+			expect(await seriesIdsOfUser(user.id)).toHaveLength(1);
+			expect(responses.map(response => seriesIdOf(response))).toEqual(
+				await seriesIdsOfUser(user.id).then(([id]) => [id, id])
+			);
+			await expectSeriesInvariants();
+		});
+
+		it("keeps one row per month when two PATCH of the following months race", async () => {
+			const { authorization, series, rows } = await setupSeriesRows();
+
+			const responses = await Promise.all([
+				patchInSeries(
+					authorization,
+					rows[MONTH].id,
+					{ description: "Primera" },
+					"following"
+				),
+				patchInSeries(
+					authorization,
+					rows[10].id,
+					{ description: "Segunda" },
+					"following",
+					10
+				)
+			]);
+
+			expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+			const descriptions = (await storedSeriesRows(series.id)).map(
+				({ description }) => description
+			);
+			expect([
+				["Arriendo", "Primera", "Primera", "Primera"],
+				["Arriendo", "Primera", "Segunda", "Segunda"]
+			]).toContainEqual(descriptions);
+			await expectSeriesInvariants();
+		});
+	});
+});
+
+describe("DELETE /v1/periods/:year/:month/transactions/:id in a series", () => {
+	it.each([undefined, "this"])(
+		"deletes only the row with scope %p and keeps the series open",
+		async scope => {
+			const { authorization, series, rows } = await setupSeriesRows();
+
+			const response = await deleteInSeries(
+				authorization,
+				rows[MONTH].id,
+				scope
+			);
+
+			expect(response.status).toBe(204);
+			expect(await seriesMonths(series.id)).toEqual([
+				"2026-08",
+				"2026-10",
+				"2026-11"
+			]);
+			expect((await seriesById(series.id))?.endedAt).toBeNull();
+		}
+	);
+
+	it("deletes the row and the following rows of its series with scope=following, and ends the series", async () => {
+		const { authorization, sectionIds, series, rows } =
+			await setupSeriesRows();
+		await createTransactionItem(rows[11].id);
+		const unrelated = await createTransaction(sectionIds[10]);
+
+		const response = await deleteInSeries(
+			authorization,
+			rows[MONTH].id,
+			"following"
+		);
+
+		expect(response.status).toBe(204);
+		expect(await seriesMonths(series.id)).toEqual(["2026-08"]);
+		expect((await seriesById(series.id))?.endedAt).toBeInstanceOf(Date);
+		expect(await transactionById(unrelated.id)).not.toBeNull();
+		await expectStoredInvariants();
+	});
+
+	it("deletes only the row of a row without series with scope=following", async () => {
+		const { authorization, sectionIds } = await setupSeriesMonths();
+		const row = await createTransaction(sectionIds[MONTH]);
+		const other = await createTransaction(sectionIds[10]);
+
+		const response = await deleteInSeries(
+			authorization,
+			row.id,
+			"following"
+		);
+
+		expect(response.status).toBe(204);
+		expect(await transactionById(row.id)).toBeNull();
+		expect(await transactionById(other.id)).not.toBeNull();
+	});
+
+	it.each(["", "This", "all"])(
+		"answers 422 for the scope %p and deletes nothing",
+		async scope => {
+			const { authorization, series, rows } = await setupSeriesRows();
+
+			const response = await deleteInSeries(
+				authorization,
+				rows[MONTH].id,
+				scope
+			);
+
+			expectValidationError(response, ["scope"]);
+			expect(await seriesMonths(series.id)).toHaveLength(4);
+		}
+	);
+
+	it("answers 204 and 404 to a double click that deletes the following months", async () => {
+		const { authorization, series, rows } = await setupSeriesRows();
+
+		const responses = await Promise.all([
+			deleteInSeries(authorization, rows[MONTH].id, "following"),
+			deleteInSeries(authorization, rows[MONTH].id, "following")
+		]);
+
+		expect(responses.map(outcomeOf).sort()).toEqual([
+			"204",
+			"404 TRANSACTION_NOT_FOUND"
+		]);
+		expect(await seriesMonths(series.id)).toEqual(["2026-08"]);
+	});
+
+	it("ends with no following row when a DELETE of the following months races with the edit of one of them", async () => {
+		const { authorization, series, rows } = await setupSeriesRows();
+
+		const [deleted, edited] = await Promise.all([
+			deleteInSeries(authorization, rows[MONTH].id, "following"),
+			patchInSeries(
+				authorization,
+				rows[10].id,
+				{ description: "Editada", paid: true },
+				"this",
+				10
+			)
+		]);
+
+		expect(deleted.status).toBe(204);
+		expect(["200", "404 TRANSACTION_NOT_FOUND"]).toContain(
+			outcomeOf(edited)
+		);
+		expect(await seriesMonths(series.id)).toEqual(["2026-08"]);
+		expect((await seriesById(series.id))?.endedAt).toBeInstanceOf(Date);
+		await expectSeriesInvariants();
+		await expectStoredInvariants();
+	});
+
+	it("ends with no following row when a DELETE of the following months races with an item added to one of them", async () => {
+		const { authorization, series, rows } = await setupSeriesRows();
+
+		const [deleted, added] = await Promise.all([
+			deleteInSeries(authorization, rows[MONTH].id, "following"),
+			api()
+				.post(`${transactionPath(YEAR, 10, rows[10].id)}/items`)
+				.set("Authorization", authorization)
+				.send({
+					description: "Líder",
+					amount: 45_990,
+					date: "2026-10-03"
+				})
+		]);
+
+		expect(deleted.status).toBe(204);
+		expect(["201", "404 TRANSACTION_NOT_FOUND"]).toContain(
+			outcomeOf(added)
+		);
+		expect(await seriesMonths(series.id)).toEqual(["2026-08"]);
+		await expectStoredInvariants();
+	});
+});
+
 describe("Month journey over HTTP", () => {
 	it("logs in, creates the month and a Hogar section at 50%, and adds a row whose myShare is half its amount", async () => {
 		const { authorization } = await startJourney();
@@ -4590,9 +6010,12 @@ describe("Month journey over HTTP", () => {
 			paidAt: null,
 			sortOrder: 0,
 			notes: null,
-			items: []
+			series: null,
+			installment: null,
+			items: [],
+			propagation: null
 		});
-		expect(afterRow).toEqual([row.body]);
+		expect(afterRow).toEqual([listedRow(row.body)]);
 	});
 
 	it("adds an item at 50% and another without share: the amount is their sum and myShare half of the first plus the whole second", async () => {
@@ -4617,7 +6040,7 @@ describe("Month journey over HTTP", () => {
 			myShare: 22_996,
 			items: [{ ...LIDER_ITEM, myShare: 22_996 }]
 		});
-		expect(afterFirst).toEqual([first.body]);
+		expect(afterFirst).toEqual([listedRow(first.body)]);
 		expect(second.status).toBe(201);
 		expect(second.body).toMatchObject({
 			id: rowId,
@@ -4633,7 +6056,7 @@ describe("Month journey over HTTP", () => {
 				}
 			]
 		});
-		expect(afterSecond).toEqual([second.body]);
+		expect(afterSecond).toEqual([listedRow(second.body)]);
 	});
 
 	it("answers 409 to a PATCH of a different amount on a row with items and 200 to the same amount", async () => {
@@ -4652,7 +6075,7 @@ describe("Month journey over HTTP", () => {
 		expectError(different, 409, "TRANSACTION_AMOUNT_FROM_ITEMS");
 		expect(afterDifferent).toEqual(before);
 		expect(same.status).toBe(200);
-		expect(same.body).toEqual(before[0]);
+		expect(listedRow(same.body)).toEqual(before[0]);
 		expect(afterSame).toEqual(before);
 	});
 
@@ -4698,7 +6121,7 @@ describe("Month journey over HTTP", () => {
 			myShare: 10_001,
 			items: []
 		});
-		expect(afterEdit).toEqual([edited.body]);
+		expect(afterEdit).toEqual([listedRow(edited.body)]);
 	});
 
 	it("sets paidAt when the row is paid, keeps it when it is paid again and clears it when it is unpaid", async () => {
@@ -4726,17 +6149,17 @@ describe("Month journey over HTTP", () => {
 		expect(paid.status).toBe(200);
 		expect(paid.body).toMatchObject({ paid: true });
 		expectRecentPaidAt((paid.body as TransactionBody).paidAt);
-		expect(afterPaid).toEqual([paid.body]);
+		expect(afterPaid).toEqual([listedRow(paid.body)]);
 		expect(paidAgain.status).toBe(200);
-		expect(paidAgain.body).toEqual(paid.body);
-		expect(afterPaidAgain).toEqual([paid.body]);
+		expect(listedRow(paidAgain.body)).toEqual(listedRow(paid.body));
+		expect(afterPaidAgain).toEqual([listedRow(paid.body)]);
 		expect(unpaid.status).toBe(200);
 		expect(unpaid.body).toEqual({
 			...(row.body as TransactionBody),
 			paid: false,
 			paidAt: null
 		});
-		expect(afterUnpaid).toEqual([unpaid.body]);
+		expect(afterUnpaid).toEqual([listedRow(unpaid.body)]);
 	});
 
 	it("gives a row of 50000 a myShare of 50000 in a section with a fixed share of 200000, and -50000 to a row of -50000", async () => {
@@ -4761,13 +6184,16 @@ describe("Month journey over HTTP", () => {
 			amount: 50_000,
 			myShare: 50_000
 		});
-		expect(afterPositive).toEqual([positive.body]);
+		expect(afterPositive).toEqual([listedRow(positive.body)]);
 		expect(negative.status).toBe(201);
 		expect(negative.body).toMatchObject({
 			amount: -50_000,
 			myShare: -50_000
 		});
-		expect(afterNegative).toEqual([positive.body, negative.body]);
+		expect(afterNegative).toEqual([
+			listedRow(positive.body),
+			listedRow(negative.body)
+		]);
 	});
 
 	it("rounds half of 5 to 3 and half of -5 to -3", async () => {
@@ -4788,10 +6214,13 @@ describe("Month journey over HTTP", () => {
 
 		expect(positive.status).toBe(201);
 		expect(positive.body).toMatchObject({ amount: 5, myShare: 3 });
-		expect(afterPositive).toEqual([positive.body]);
+		expect(afterPositive).toEqual([listedRow(positive.body)]);
 		expect(negative.status).toBe(201);
 		expect(negative.body).toMatchObject({ amount: -5, myShare: -3 });
-		expect(afterNegative).toEqual([positive.body, negative.body]);
+		expect(afterNegative).toEqual([
+			listedRow(positive.body),
+			listedRow(negative.body)
+		]);
 	});
 
 	it("changes myShare when the row moves to another section of the month and answers 404 when it moves to a section of another month", async () => {
@@ -4832,12 +6261,12 @@ describe("Month journey over HTTP", () => {
 			amount: 80_001,
 			myShare: 80_001
 		});
-		expect(afterMove).toEqual([moved.body]);
+		expect(afterMove).toEqual([listedRow(moved.body)]);
 		expect(nextMonth.status).toBe(201);
 		expect(foreignHogar?.id).toEqual(expect.any(String));
 		expect(foreignHogar?.id).not.toBe(sectionId);
 		expectError(movedAway, 404, "SECTION_NOT_FOUND");
-		expect(afterMoveAway).toEqual([moved.body]);
+		expect(afterMoveAway).toEqual([listedRow(moved.body)]);
 		expect(nextRows).toEqual([]);
 	});
 
@@ -4885,7 +6314,10 @@ describe("Month journey over HTTP", () => {
 		const afterDelete = await monthRows(authorization);
 
 		expectError(refused, 409, "SECTION_NOT_EMPTY");
-		expect(afterRefused).toEqual([first.body, second.body]);
+		expect(afterRefused).toEqual([
+			listedRow(first.body),
+			listedRow(second.body)
+		]);
 		expect(idsOf(sectionsAfterRefused)).toEqual([sectionId]);
 		expect(emptied.map(({ status }) => status)).toEqual([204, 204]);
 		expect(afterEmptied).toEqual([]);
@@ -4922,9 +6354,9 @@ describe("Month journey over HTTP", () => {
 			myShare: 12_000,
 			items: [{ date: "2026-08-31", amount: 12_000 }]
 		});
-		expect(afterLastMonth).toEqual([lastMonth.body]);
+		expect(afterLastMonth).toEqual([listedRow(lastMonth.body)]);
 		expectValidationError(impossible, ["date"]);
-		expect(afterImpossible).toEqual([lastMonth.body]);
+		expect(afterImpossible).toEqual([listedRow(lastMonth.body)]);
 	});
 
 	it("copies the sections but not the rows into the next month and leaves the rows of the first month as they were", async () => {
@@ -5074,7 +6506,7 @@ describe("rows of an erratic user", () => {
 				id: idOf(first)
 			}).toEqual(first.body);
 			expectError(staleEdit, 404, "TRANSACTION_NOT_FOUND");
-			expect(rows).toEqual([again.body]);
+			expect(rows).toEqual([listedRow(again.body)]);
 		});
 
 		it("returns to the original row when a patch is undone with another patch", async () => {
@@ -5109,8 +6541,8 @@ describe("rows of an erratic user", () => {
 			expect(changed.status).toBe(200);
 			expect(changed.body).toMatchObject({ myShare: -3, paid: true });
 			expect(undone.status).toBe(200);
-			expect(undone.body).toEqual(created.body);
-			expect(rows).toEqual([created.body]);
+			expect(listedRow(undone.body)).toEqual(listedRow(created.body));
+			expect(rows).toEqual([listedRow(created.body)]);
 		});
 
 		it("returns to the original myShare when a row is moved to another section and moved back", async () => {
@@ -5141,8 +6573,8 @@ describe("rows of an erratic user", () => {
 				myShare: 30_000
 			});
 			expect(movedBack.status).toBe(200);
-			expect(movedBack.body).toEqual(created.body);
-			expect(rows).toEqual([created.body]);
+			expect(listedRow(movedBack.body)).toEqual(listedRow(created.body));
+			expect(rows).toEqual([listedRow(created.body)]);
 		});
 
 		it("never answers 500 and leaves no orphans when the month is deleted while other tabs edit its rows and add items", async () => {
@@ -5336,7 +6768,7 @@ describe("rows of an erratic user", () => {
 
 			expect(row.status).toBe(201);
 			expectError(expired, 401, "UNAUTHORIZED");
-			expect(afterExpired).toEqual([row.body]);
+			expect(afterExpired).toEqual([listedRow(row.body)]);
 			expect(edited.status).toBe(200);
 			expect(edited.body).toMatchObject({ paid: true });
 		});
@@ -5552,4 +6984,118 @@ async function waitForLockWaiters(count: number): Promise<void> {
 		if (waiting >= count) return;
 		await sleep(LOCK_WAIT_POLL_MS);
 	}
+}
+
+interface SeriesRowBody {
+	id: string;
+	series: { id: string; kind: string; endedAt: string | null } | null;
+	installment: { number: number; total: number } | null;
+	propagation: unknown;
+}
+
+const SERIES_MONTHS = [8, 9, 10, 11];
+
+async function setupSeriesMonths() {
+	const { user, authorization } = await createUserWithSession();
+	const sectionIds: Record<number, string> = {};
+	for (const month of SERIES_MONTHS) {
+		const period = await createPeriod(user.id, YEAR, month);
+		const section = await createSection(period.id, {
+			code: "hogar",
+			name: "Hogar",
+			shareType: "percent",
+			shareValue: 50
+		});
+		sectionIds[month] = section.id;
+	}
+
+	return { user, authorization, sectionIds };
+}
+
+async function setupSeriesRows(
+	rowOverrides: DeepPartial<Transaction> = {},
+	seriesOverrides: Parameters<typeof createSeries>[1] = {}
+) {
+	const context = await setupSeriesMonths();
+	const series = await createSeries(context.user.id, seriesOverrides);
+	const rows: Record<number, Transaction> = {};
+	for (const month of SERIES_MONTHS)
+		rows[month] = await createTransaction(
+			context.sectionIds[month],
+			Object.assign(
+				{
+					seriesId: series.id,
+					description: "Arriendo",
+					amount: 950_000
+				},
+				rowOverrides
+			)
+		);
+
+	return { ...context, series, rows };
+}
+
+function withScope(request: Test, scope: string | undefined): Test {
+	return scope === undefined ? request : request.query({ scope });
+}
+
+async function postInSeries(
+	authorization: string,
+	body: unknown,
+	scope?: string
+) {
+	return await withScope(api().post(transactionsPath(YEAR, MONTH)), scope)
+		.set("Authorization", authorization)
+		.send(body as object);
+}
+
+async function patchInSeries(
+	authorization: string,
+	id: string,
+	body: unknown,
+	scope?: string,
+	month: number = MONTH
+) {
+	return await withScope(api().patch(transactionPath(YEAR, month, id)), scope)
+		.set("Authorization", authorization)
+		.send(body as object);
+}
+
+async function deleteInSeries(
+	authorization: string,
+	id: string,
+	scope?: string,
+	month: number = MONTH
+) {
+	return await withScope(
+		api().delete(transactionPath(YEAR, month, id)),
+		scope
+	).set("Authorization", authorization);
+}
+
+function seriesIdOf(response: Response): string {
+	const { series } = response.body as SeriesRowBody;
+	if (!series) throw new Error("The row is not in a series");
+
+	return series.id;
+}
+
+function expectRecentTime(value: string | null): void {
+	expect(typeof value).toBe("string");
+	expect(Math.abs(Date.parse(value ?? "") - Date.now())).toBeLessThan(
+		CLOCK_TOLERANCE_MS
+	);
+}
+
+async function periodOf(userId: string, month: number) {
+	const period = (await periodsOf(userId)).find(
+		item => item.year === YEAR && item.month === month
+	);
+	if (!period) throw new Error(`Period ${YEAR}-${month} does not exist`);
+
+	return period;
+}
+
+function transactionsRepository() {
+	return testApp().get(DataSource).getRepository(Transaction);
 }
