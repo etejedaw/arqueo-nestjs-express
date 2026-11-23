@@ -3,6 +3,7 @@ import { DataSource } from "typeorm";
 
 import { Period } from "../../src/periods/entities/period.entity";
 import { Section } from "../../src/sections/entities/section.entity";
+import { Transaction } from "../../src/transactions/entities/transaction.entity";
 import { User } from "../../src/users/entities/user.entity";
 import { api, testApp, useTestApp } from "../helpers/app.helper";
 import {
@@ -13,10 +14,12 @@ import {
 import {
 	createPeriod,
 	createSection,
+	createSeries,
 	createTransaction,
 	createTransactionItem,
 	periodsOf,
 	sectionsOf,
+	seriesById,
 	usersRepository
 } from "../helpers/factories.helper";
 import {
@@ -24,6 +27,11 @@ import {
 	expectValidationError,
 	keysOf
 } from "../helpers/http.helper";
+import {
+	expectSeriesInvariants,
+	seriesMonths,
+	storedSeriesRows
+} from "../helpers/series.helper";
 
 const PERIODS_PATH = "/v1/periods";
 const PERIOD_KEYS = ["id", "month", "year"];
@@ -1636,6 +1644,461 @@ describe("GET /v1/periods/:year/:month/summary", () => {
 	});
 });
 
+describe("POST /v1/periods carrying the series", () => {
+	it("carries an open recurring row into the new month, unpaid, without items and in the copied section with the same code", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const august = await createPeriod(user.id, 2026, 8);
+		const hogar = await createSection(august.id, { code: "hogar" });
+		const series = await createSeries(user.id);
+		const row = await createTransaction(hogar.id, {
+			seriesId: series.id,
+			description: "Arriendo",
+			amount: 950_000,
+			shareType: "fixed",
+			shareValue: 400_000,
+			sortOrder: 3,
+			notes: "Depto de Providencia",
+			paid: true,
+			paidAt: new Date("2026-08-05T15:00:00.000Z")
+		});
+		await createTransactionItem(row.id);
+
+		const response = await create(authorization, { year: 2026, month: 9 });
+
+		expect(response.status).toBe(201);
+		expect(keysOf(response.body)).toEqual(PERIOD_KEYS);
+		const [september] = await sectionsOfMonth(user.id, 2026, 9);
+		const rows = await storedSeriesRows(series.id);
+		expect(rows).toHaveLength(2);
+		expect(rows[1]).toEqual({
+			id: expect.any(String) as string,
+			year: 2026,
+			month: 9,
+			sectionId: september.id,
+			code: "hogar",
+			description: "Arriendo",
+			amount: 950_000,
+			shareType: "fixed",
+			shareValue: 400_000,
+			sortOrder: 3,
+			notes: "Depto de Providencia",
+			paid: false,
+			paidAt: null,
+			installmentNumber: null,
+			items: 0
+		});
+		expect((await seriesById(series.id))?.endedAt).toBeNull();
+		await expectSeriesInvariants();
+	});
+
+	it("advances an installment one number and closes the series with the last one", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series } = await seedSeriesRow(user.id, 2026, 8, {
+			kind: "installment",
+			installmentTotal: 3,
+			installmentNumber: 2
+		});
+
+		expect(
+			(await create(authorization, { year: 2026, month: 9 })).status
+		).toBe(201);
+		expect(
+			(await create(authorization, { year: 2026, month: 10 })).status
+		).toBe(201);
+
+		expect(
+			(await storedSeriesRows(series.id)).map(
+				({ month, installmentNumber }) => [month, installmentNumber]
+			)
+		).toEqual([
+			[8, 2],
+			[9, 3]
+		]);
+		expect((await seriesById(series.id))?.endedAt).toBeInstanceOf(Date);
+		await expectSeriesInvariants();
+	});
+
+	it("goes on from an installment that started in the middle, 7 of 8, and stops after the 8th", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series } = await seedSeriesRow(user.id, 2026, 8, {
+			kind: "installment",
+			installmentTotal: 8,
+			installmentNumber: 7
+		});
+
+		await create(authorization, { year: 2026, month: 9 });
+		await create(authorization, { year: 2026, month: 10 });
+
+		expect(
+			(await storedSeriesRows(series.id)).map(
+				({ month, installmentNumber }) => [month, installmentNumber]
+			)
+		).toEqual([
+			[8, 7],
+			[9, 8]
+		]);
+		expect((await seriesById(series.id))?.endedAt).toBeInstanceOf(Date);
+	});
+
+	it("counts the installment across the change of year", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series } = await seedSeriesRow(user.id, 2026, 12, {
+			kind: "installment",
+			installmentTotal: 12,
+			installmentNumber: 4
+		});
+
+		await create(authorization, { year: 2027, month: 1 });
+
+		expect(
+			(await storedSeriesRows(series.id)).map(
+				({ year, month, installmentNumber }) => [
+					year,
+					month,
+					installmentNumber
+				]
+			)
+		).toEqual([
+			[2026, 12, 4],
+			[2027, 1, 5]
+		]);
+	});
+
+	it("fills an intermediate month of an installment that has rows after it", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series } = await seedSeriesRow(user.id, 2026, 8, {
+			kind: "installment",
+			installmentTotal: 8,
+			installmentNumber: 5
+		});
+		await seedRowInMonth(user.id, series.id, 2026, 10, 7);
+
+		await create(authorization, { year: 2026, month: 9 });
+
+		expect(
+			(await storedSeriesRows(series.id)).map(
+				({ month, installmentNumber }) => [month, installmentNumber]
+			)
+		).toEqual([
+			[8, 5],
+			[9, 6],
+			[10, 7]
+		]);
+	});
+
+	it("fills an intermediate month of an ended recurring series that has rows after it", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series } = await seedSeriesRow(user.id, 2026, 8, {
+			endedAt: new Date("2026-10-15T12:00:00.000Z")
+		});
+		await seedRowInMonth(user.id, series.id, 2026, 10, null);
+
+		await create(authorization, { year: 2026, month: 9 });
+
+		expect(await seriesMonths(series.id)).toEqual([
+			"2026-08",
+			"2026-09",
+			"2026-10"
+		]);
+	});
+
+	it("keeps the series going after a row deleted only in one month, skipping its number", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series } = await seedSeriesRow(user.id, 2026, 7, {
+			kind: "installment",
+			installmentTotal: 12,
+			installmentNumber: 1
+		});
+		const augustRow = await seedRowInMonth(user.id, series.id, 2026, 8, 2);
+		const deleted = await api()
+			.delete(`/v1/periods/2026/8/transactions/${augustRow.id}`)
+			.query({ scope: "this" })
+			.set("Authorization", authorization);
+
+		await create(authorization, { year: 2026, month: 9 });
+
+		expect(deleted.status).toBe(204);
+		expect(
+			(await storedSeriesRows(series.id)).map(
+				({ month, installmentNumber, description }) => [
+					month,
+					installmentNumber,
+					description
+				]
+			)
+		).toEqual([
+			[7, 1, "Compra en cuotas"],
+			[9, 3, "Compra en cuotas"]
+		]);
+		expect((await seriesById(series.id))?.endedAt).toBeNull();
+	});
+
+	it("copies the most recent row before the new month, not an older one", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series } = await seedSeriesRow(user.id, 2026, 7, {});
+		const august = await createPeriod(user.id, 2026, 8);
+		const hogar = await createSection(august.id, { code: "hogar" });
+		await createTransaction(hogar.id, {
+			seriesId: series.id,
+			description: "Arriendo con reajuste",
+			amount: 980_000
+		});
+
+		await create(authorization, { year: 2026, month: 9 });
+
+		const rows = await storedSeriesRows(series.id);
+		expect(
+			rows.map(({ month, description, amount }) => [
+				month,
+				description,
+				amount
+			])
+		).toEqual([
+			[7, "Compra en cuotas", 45_990],
+			[8, "Arriendo con reajuste", 980_000],
+			[9, "Arriendo con reajuste", 980_000]
+		]);
+	});
+
+	it("does not carry an ended series without rows after the new month", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series } = await seedSeriesRow(user.id, 2026, 8, {
+			endedAt: new Date("2026-08-20T12:00:00.000Z")
+		});
+
+		const response = await create(authorization, { year: 2026, month: 9 });
+
+		expect(response.status).toBe(201);
+		expect(await seriesMonths(series.id)).toEqual(["2026-08"]);
+	});
+
+	it("skips in silence a series whose section is not in the new month and carries the rest", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series: travels } = await seedSeriesRow(user.id, 2026, 7, {
+			code: "viajes"
+		});
+		const august = await createPeriod(user.id, 2026, 8);
+		const hogar = await createSection(august.id, { code: "hogar" });
+		const rent = await createSeries(user.id);
+		await createTransaction(hogar.id, { seriesId: rent.id });
+
+		const response = await create(authorization, { year: 2026, month: 9 });
+
+		expect(response.status).toBe(201);
+		expect(await seriesMonths(travels.id)).toEqual(["2026-07"]);
+		expect(await seriesMonths(rent.id)).toEqual(["2026-08", "2026-09"]);
+		expect(
+			(await sectionsOfMonth(user.id, 2026, 9)).map(({ code }) => code)
+		).toEqual(["hogar"]);
+	});
+
+	it("creates a month before all the others with the copied sections and no rows", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series } = await seedSeriesRow(user.id, 2026, 8, {});
+
+		const response = await create(authorization, { year: 2026, month: 7 });
+
+		expect(response.status).toBe(201);
+		expect(await sectionsOfMonth(user.id, 2026, 7)).toHaveLength(1);
+		expect(await seriesMonths(series.id)).toEqual(["2026-08"]);
+		expect(await countOf(Transaction)).toBe(1);
+	});
+
+	it("carries every series of the user at once and none of another user", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { user: other } = await createUserWithSession();
+		const { series: rent, section } = await seedSeriesRow(
+			user.id,
+			2026,
+			8,
+			{}
+		);
+		const phone = await createSeries(user.id, {
+			kind: "installment",
+			installmentTotal: 6
+		});
+		await createTransaction(section.id, {
+			seriesId: phone.id,
+			installmentNumber: 1,
+			description: "Celular"
+		});
+		await createTransaction(section.id, { description: "Sin serie" });
+		const { series: foreign } = await seedSeriesRow(other.id, 2026, 8, {});
+
+		await create(authorization, { year: 2026, month: 9 });
+
+		expect(await seriesMonths(rent.id)).toEqual(["2026-08", "2026-09"]);
+		expect(await seriesMonths(phone.id)).toEqual(["2026-08", "2026-09"]);
+		expect(await seriesMonths(foreign.id)).toEqual(["2026-08"]);
+		expect(await countOf(Transaction)).toBe(6);
+		await expectSeriesInvariants();
+	});
+
+	it("does not carry anything when the month cannot be created", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series } = await seedSeriesRow(user.id, 2026, 8, {});
+		await create(authorization, { year: 2026, month: 9 });
+
+		const again = await create(authorization, { year: 2026, month: 9 });
+
+		expectError(again, 409, "PERIOD_ALREADY_EXISTS");
+		expect(await seriesMonths(series.id)).toEqual(["2026-08", "2026-09"]);
+	});
+});
+
+describe("POST /v1/periods carrying the series in parallel", () => {
+	it("creates two following months at once with one row of each series in each and the installment closed", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series: rent, section } = await seedSeriesRow(
+			user.id,
+			2026,
+			8,
+			{}
+		);
+		const phone = await createSeries(user.id, {
+			kind: "installment",
+			installmentTotal: 3
+		});
+		await createTransaction(section.id, {
+			seriesId: phone.id,
+			installmentNumber: 1,
+			description: "Celular"
+		});
+
+		const responses = await Promise.all([
+			create(authorization, { year: 2026, month: 9 }),
+			create(authorization, { year: 2026, month: 10 })
+		]);
+
+		expect(responses.map(({ status }) => status)).toEqual([201, 201]);
+		expect(await seriesMonths(rent.id)).toEqual([
+			"2026-08",
+			"2026-09",
+			"2026-10"
+		]);
+		expect(
+			(await storedSeriesRows(phone.id)).map(
+				({ month, installmentNumber }) => [month, installmentNumber]
+			)
+		).toEqual([
+			[8, 1],
+			[9, 2],
+			[10, 3]
+		]);
+		expect((await seriesById(phone.id))?.endedAt).toBeInstanceOf(Date);
+		await expectSeriesInvariants();
+	});
+
+	it("leaves a single row of the series in the month for many identical parallel requests", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series } = await seedSeriesRow(user.id, 2026, 8, {});
+
+		const responses = await Promise.all(
+			Array.from({ length: 4 }, () =>
+				create(authorization, { year: 2026, month: 9 })
+			)
+		);
+
+		expect(responses.map(({ status }) => status).sort()).toEqual([
+			201, 409, 409, 409
+		]);
+		expect(await seriesMonths(series.id)).toEqual(["2026-08", "2026-09"]);
+		await expectSeriesInvariants();
+	});
+
+	it("ends with the new description in every month when a PATCH of the following months races with the creation of a month", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series, row } = await seedSeriesRow(user.id, 2026, 8, {});
+		await seedRowInMonth(user.id, series.id, 2026, 9, null);
+
+		const [patched, created] = await Promise.all([
+			api()
+				.patch(`/v1/periods/2026/8/transactions/${row.id}`)
+				.query({ scope: "following" })
+				.set("Authorization", authorization)
+				.send({
+					description: "Arriendo con reajuste",
+					amount: 980_000
+				}),
+			create(authorization, { year: 2026, month: 10 })
+		]);
+
+		expect(patched.status).toBe(200);
+		expect(created.status).toBe(201);
+		expect([
+			[{ year: 2026, month: 9 }],
+			[
+				{ year: 2026, month: 9 },
+				{ year: 2026, month: 10 }
+			]
+		]).toContainEqual(
+			(patched.body as { propagation: { applied: unknown } }).propagation
+				.applied
+		);
+		expect(
+			(await storedSeriesRows(series.id)).map(
+				({ month, description, amount }) => [month, description, amount]
+			)
+		).toEqual([
+			[8, "Arriendo con reajuste", 980_000],
+			[9, "Arriendo con reajuste", 980_000],
+			[10, "Arriendo con reajuste", 980_000]
+		]);
+		await expectSeriesInvariants();
+	});
+
+	it("ends with no row of the series after the deleted one when a DELETE of the following months races with the creation of a month", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const { series, row } = await seedSeriesRow(user.id, 2026, 8, {});
+		await seedRowInMonth(user.id, series.id, 2026, 9, null);
+
+		const [deleted, created] = await Promise.all([
+			api()
+				.delete(`/v1/periods/2026/8/transactions/${row.id}`)
+				.query({ scope: "following" })
+				.set("Authorization", authorization),
+			create(authorization, { year: 2026, month: 10 })
+		]);
+
+		expect(deleted.status).toBe(204);
+		expect(created.status).toBe(201);
+		expect(await seriesMonths(series.id)).toEqual([]);
+		expect((await seriesById(series.id))?.endedAt).toBeInstanceOf(Date);
+		expect(await sectionsOfMonth(user.id, 2026, 10)).toHaveLength(1);
+	});
+
+	it("ends with the row in every month when a recurring row created for the following months races with the creation of a month", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const august = await createPeriod(user.id, 2026, 8);
+		const hogar = await createSection(august.id, { code: "hogar" });
+		await create(authorization, { year: 2026, month: 9 });
+
+		const [posted, created] = await Promise.all([
+			api()
+				.post("/v1/periods/2026/8/transactions")
+				.query({ scope: "following" })
+				.set("Authorization", authorization)
+				.send({
+					sectionId: hogar.id,
+					description: "Internet",
+					amount: 25_990,
+					recurring: true
+				}),
+			create(authorization, { year: 2026, month: 10 })
+		]);
+
+		expect(posted.status).toBe(201);
+		expect(created.status).toBe(201);
+		const { series } = posted.body as { series: { id: string } };
+		expect(await seriesMonths(series.id)).toEqual([
+			"2026-08",
+			"2026-09",
+			"2026-10"
+		]);
+		await expectSeriesInvariants();
+	});
+});
+
 const SUMMARY_KEYS = ["balance", "expenses", "income", "sections"];
 const SECTION_SUMMARY_KEYS = [
 	"code",
@@ -1896,4 +2359,59 @@ async function seedMovingMonth(): Promise<MovingMonth> {
 	}
 
 	return { authorization, sections, rows };
+}
+
+interface SeriesSeed {
+	kind?: "recurring" | "installment";
+	installmentTotal?: number | null;
+	installmentNumber?: number | null;
+	endedAt?: Date | null;
+	code?: string;
+}
+
+async function seedSeriesRow(
+	userId: string,
+	year: number,
+	month: number,
+	{
+		kind = "recurring",
+		installmentTotal = null,
+		installmentNumber = null,
+		endedAt = null,
+		code = "hogar"
+	}: SeriesSeed
+) {
+	const period = await createPeriod(userId, year, month);
+	const section = await createSection(period.id, { code });
+	const series = await createSeries(userId, {
+		kind,
+		installmentTotal,
+		endedAt
+	});
+	const row = await createTransaction(section.id, {
+		seriesId: series.id,
+		installmentNumber,
+		description: "Compra en cuotas",
+		amount: 45_990
+	});
+
+	return { period, section, series, row };
+}
+
+async function seedRowInMonth(
+	userId: string,
+	seriesId: string,
+	year: number,
+	month: number,
+	installmentNumber: number | null
+) {
+	const period = await createPeriod(userId, year, month);
+	const section = await createSection(period.id, { code: "hogar" });
+
+	return await createTransaction(section.id, {
+		seriesId,
+		installmentNumber,
+		description: "Compra en cuotas",
+		amount: 45_990
+	});
 }
