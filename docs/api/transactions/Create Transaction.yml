@@ -5,7 +5,11 @@ info:
 
 http:
   method: POST
-  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/transactions"
+  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/transactions?scope=this"
+  params:
+    - name: scope
+      value: this
+      type: query
   body:
     type: json
     data: |-
@@ -17,7 +21,8 @@ http:
         "shareValue": 50,
         "paid": false,
         "notes": "Depto de Providencia",
-        "sortOrder": 0
+        "sortOrder": 0,
+        "recurring": true
       }
   auth: inherit
 
@@ -39,6 +44,8 @@ docs: |-
 
   Crea una fila en un mes, dentro de una de sus secciones. Una fila nace sin ítems: se le agregan con `Create Transaction Item`.
 
+  Con `recurring: true` la fila nace en una serie recurrente nueva, y con `installment` en una serie de cuotas nueva. Con `scope=following` la fila se crea también en cada mes siguiente que ya existe, en la sección con el mismo código, sin pagar y sin ítems; en una cuota, con el número que le toca por la distancia en meses, hasta el total.
+
   **Auth:** Bearer token
 
   El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
@@ -48,6 +55,9 @@ docs: |-
   ## Path params
   - `year` (int) — año del mes, de 2000 a 2100. En la colección es `{{YEAR}}`, que setea `Create Period`.
   - `month` (int) — mes, de 1 a 12. En la colección es `{{MONTH}}`, que setea `Create Period`.
+
+  ## Query
+  - `scope` (`this` | `following`, opcional, por defecto `this`) — en una fila de una serie, si el cambio es solo de este mes o también de los meses siguientes del usuario que ya existen. En una fila sin serie no cambia nada. En la colección va `this`.
 
   ## Request body
   ```json
@@ -59,7 +69,8 @@ docs: |-
     "shareValue": 50,
     "paid": false,
     "notes": "Depto de Providencia",
-    "sortOrder": 0
+    "sortOrder": 0,
+    "recurring": true
   }
   ```
 
@@ -71,7 +82,9 @@ docs: |-
   - `paid` (boolean, opcional, por defecto `false`) — con `true` el servidor guarda en `paidAt` el momento de la creación.
   - `notes` (string | `null`, opcional) — con trim, máximo 2000 caracteres.
   - `sortOrder` (int de 0 a 2147483647, opcional, por defecto 0).
-  - `paidAt` no se recibe: lo pone el servidor.
+  - `recurring` (boolean, opcional, por defecto `false`) — con `true` la fila nace en una serie recurrente nueva. No se combina con `installment`.
+  - `installment` (`{ number, total }`, opcional) — la fila nace en una serie de cuotas nueva con ese total, como la cuota `number`. Ambos enteros, `1 ≤ number ≤ total ≤ 2147483647`, sin otras claves; se puede partir en una cuota intermedia (`{ "number": 7, "total": 8 }`). Si `number` es el total, la serie nace cerrada.
+  - `paidAt`, `seriesId` e `installmentNumber` no se reciben: los pone el servidor. La serie la crea siempre el servidor.
 
   ## Response 201
   ```json
@@ -87,9 +100,26 @@ docs: |-
     "paidAt": "2026-09-05T22:10:00.000Z",
     "sortOrder": 0,
     "notes": null,
-    "items": []
+    "series": {
+      "id": "<uuid>",
+      "kind": "recurring",
+      "endedAt": null
+    },
+    "installment": null,
+    "items": [],
+    "propagation": {
+      "applied": [
+        { "year": 2026, "month": 10 },
+        { "year": 2026, "month": 11 }
+      ],
+      "skipped": [{ "year": 2026, "month": 12 }]
+    }
   }
   ```
+
+  - `series` es la serie de la fila (`id`, `kind` `recurring` | `installment` y `endedAt`, `null` mientras siga abierta), o `null` si la fila no es de ninguna.
+  - `installment` es `{ number, total }` en una cuota (el número de esta fila y el total de la serie), o `null`. La `description` guarda solo el nombre: el texto "(3/12)" lo arma quien lo muestra.
+  - `propagation` dice a qué meses siguientes llegó el cambio: `applied` lista los meses donde se creó o cambió la fila de la serie y `skipped` los que se saltaron porque no tienen la sección con el mismo código, cada uno como `{ year, month }`, del más antiguo al más reciente. Es `null` cuando el cambio no pasó a otros meses: `scope=this` o una fila sin serie.
 
   Un script `after-response` guarda `id` en la variable `{{TRANSACTION_ID}}`, que usan `Update Transaction`, `Delete Transaction` y los requests de ítems.
 
@@ -101,7 +131,7 @@ docs: |-
   - `404 PERIOD_NOT_FOUND` — no existe el mes, o es de otro usuario.
   - `404 SECTION_NOT_FOUND` — `sectionId` no es una sección de ese mes.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
-  - `422 VALIDATION_FAILED` — body inválido según el DTO: `sectionId`, `description` o `amount` ausentes, `sectionId` que no es uuid, `description` vacía, sin letras ni números o de más de 200 caracteres, `amount` no entero o fuera de rango, `shareType` fuera de `percent` y `fixed`, `shareValue` negativo o no entero, `paid` no booleano, `notes` de más de 2000 caracteres, `sortOrder` negativo, no entero o mayor que 2147483647, o campos extra no permitidos (incluido `paidAt`). Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
+  - `422 VALIDATION_FAILED` — body inválido según el DTO: `sectionId`, `description` o `amount` ausentes, `sectionId` que no es uuid, `description` vacía, sin letras ni números o de más de 200 caracteres, `amount` no entero o fuera de rango, `shareType` fuera de `percent` y `fixed`, `shareValue` negativo o no entero, `paid` no booleano, `notes` de más de 2000 caracteres, `sortOrder` negativo, no entero o mayor que 2147483647, `recurring` no booleano, `installment` que no es `{ number, total }` con enteros válidos, `recurring: true` junto con `installment`, campos extra no permitidos (incluidos `paidAt`, `seriesId` e `installmentNumber`), `scope` fuera de `this` y `following`, o query params distintos de `scope`. Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
   - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
   - `422 INVALID_SHARE` — `shareType` y `shareValue` no vienen los dos con valor o los dos en `null`, o con `percent` el `shareValue` es mayor que 100.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

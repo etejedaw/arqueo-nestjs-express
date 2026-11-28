@@ -5,7 +5,11 @@ info:
 
 http:
   method: DELETE
-  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/transactions/{{TRANSACTION_ID}}"
+  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/transactions/{{TRANSACTION_ID}}?scope=this"
+  params:
+    - name: scope
+      value: this
+      type: query
   auth: inherit
 
 settings:
@@ -20,6 +24,8 @@ docs: |-
 
   Borra una fila con todos sus ítems.
 
+  En una fila de una serie, `scope=this` borra solo esta fila y la serie sigue: el mes siguiente que se cree la sigue arrastrando, con el número de cuota que le toca. `scope=following` borra también las filas de la misma serie en los meses siguientes, con sus ítems, y cierra la serie.
+
   **Auth:** Bearer token
 
   El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
@@ -30,6 +36,9 @@ docs: |-
   - `year` (int) — año del mes, de 2000 a 2100. En la colección es `{{YEAR}}`, que setea `Create Period`.
   - `month` (int) — mes, de 1 a 12. En la colección es `{{MONTH}}`, que setea `Create Period`.
   - `id` (uuid) — id del movimiento. En la colección es `{{TRANSACTION_ID}}`, que setea `Create Transaction`.
+
+  ## Query
+  - `scope` (`this` | `following`, opcional, por defecto `this`) — en una fila de una serie, si el cambio es solo de este mes o también de los meses siguientes del usuario que ya existen. En una fila sin serie no cambia nada. En la colección va `this`.
 
   ## Response 204
   Sin body.
@@ -42,4 +51,5 @@ docs: |-
   - `404 PERIOD_NOT_FOUND` — no existe el mes, o es de otro usuario.
   - `400 BAD_REQUEST` — `id` no es un uuid válido.
   - `404 TRANSACTION_NOT_FOUND` — no existe el movimiento en ese mes, o es de otro usuario.
+  - `422 VALIDATION_FAILED` — `scope` fuera de `this` y `following`, o query params distintos de `scope`. Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

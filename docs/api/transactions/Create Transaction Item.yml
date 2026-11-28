@@ -80,6 +80,8 @@ docs: |-
     "paidAt": null,
     "sortOrder": 0,
     "notes": "Compras del mes",
+    "series": null,
+    "installment": null,
     "items": [
       {
         "id": "<uuid>",
@@ -94,6 +96,7 @@ docs: |-
   }
   ```
 
+  - `series` e `installment` vienen como en `Get All Transactions`.
   - Es la fila completa, con el ítem nuevo entre sus `items`, ordenados por `date`, `createdAt` y `id`.
   - `amount` de la fila es la suma de sus ítems, y su `myShare` es la suma de la parte de cada ítem; la parte de la fila y la de la sección se ignoran.
   - Un script `after-response` busca en `items` el ítem que coincide con la descripción, el monto y la fecha enviados y guarda su `id` en la variable `{{ITEM_ID}}`, que usan `Update Transaction Item` y `Delete Transaction Item`.

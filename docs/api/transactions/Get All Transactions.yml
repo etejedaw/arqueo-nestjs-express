@@ -44,7 +44,13 @@ docs: |-
       "paid": true,
       "paidAt": "2026-09-05T22:10:00.000Z",
       "sortOrder": 0,
-      "notes": null,
+      "notes": "Cuotas sin interés",
+      "series": {
+        "id": "<uuid>",
+        "kind": "installment",
+        "endedAt": null
+      },
+      "installment": { "number": 3, "total": 12 },
       "items": []
     }
   ]
@@ -54,6 +60,8 @@ docs: |-
   - Los ítems de cada fila vienen ordenados por `date`, después `createdAt` y después `id`.
   - `myShare` no se guarda: sin ítems es la parte de la fila (o, si no tiene, la de su sección) aplicada sobre `amount`; con ítems es la suma de la parte de cada ítem, y un ítem sin parte cuenta completo.
   - `paidAt` es `null` mientras la fila no está pagada.
+  - `series` es la serie de la fila (`id`, `kind` `recurring` | `installment` y `endedAt`, `null` mientras siga abierta), o `null` si la fila no es de ninguna.
+  - `installment` es `{ number, total }` en una cuota (el número de esta fila y el total de la serie), o `null`. La `description` guarda solo el nombre: el texto "(3/12)" lo arma quien lo muestra.
 
   ## Errors
   - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, el usuario del token fue desactivado o borrado, o el token se emitió antes del último cambio de contraseña del usuario. Todos los casos responden igual.
