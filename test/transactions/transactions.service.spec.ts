@@ -60,7 +60,8 @@ const SECTION: TransactionSection = {
 	periodId: PERIOD_ID,
 	code: "hogar",
 	shareType: "percent",
-	shareValue: 50
+	shareValue: 50,
+	recurringByDefault: false
 };
 
 function buildTransaction(overrides: Partial<Transaction> = {}): Transaction {
@@ -923,6 +924,107 @@ describe("TransactionsService", () => {
 				"hogar"
 			);
 			expect(result.propagation).toBe(PROPAGATION);
+		});
+
+		describe("recurring by default of the section", () => {
+			function givenSectionRecurringByDefault(
+				recurringByDefault: boolean
+			) {
+				manager.findOne.mockResolvedValueOnce({
+					...SECTION,
+					recurringByDefault
+				});
+			}
+
+			it("reads the section without locking it before the transaction and starts a recurring series when recurring does not come", async () => {
+				givenSectionRecurringByDefault(true);
+				givenStored();
+
+				await service.create(PERIOD, input);
+
+				expect(manager.findOne).toHaveBeenNthCalledWith(1, "Section", {
+					where: { id: SECTION_ID, periodId: PERIOD_ID }
+				});
+				expect(
+					manager.findOne.mock.invocationCallOrder[0]
+				).toBeLessThan(manager.transaction.mock.invocationCallOrder[0]);
+				expect(manager.findOne).toHaveBeenNthCalledWith(2, "User", {
+					where: { id: PERIOD.userId },
+					lock: { mode: "pessimistic_write" }
+				});
+				expect(seriesService.create).toHaveBeenCalledWith(
+					manager,
+					PERIOD.userId,
+					"recurring",
+					null
+				);
+				expect(savedTransaction().seriesId).toBe(NEW_SERIES.id);
+			});
+
+			it("copies the recurring row into the following months with scope=following", async () => {
+				givenSectionRecurringByDefault(true);
+				givenStored();
+
+				const result = await service.create(PERIOD, input, "following");
+
+				expect(seriesService.lockMonthsFrom).toHaveBeenCalledWith(
+					manager,
+					PERIOD
+				);
+				expect(seriesService.copyIntoMonths).toHaveBeenCalled();
+				expect(result.propagation).toBe(PROPAGATION);
+			});
+
+			it("starts no series with recurring: false and does not read the default", async () => {
+				givenSectionRecurringByDefault(true);
+				givenStored();
+
+				await service.create(PERIOD, { ...input, recurring: false });
+
+				expect(seriesService.create).not.toHaveBeenCalled();
+				expect(manager.findOne).not.toHaveBeenCalledWith(
+					"User",
+					expect.anything()
+				);
+				expect(manager.findOne).not.toHaveBeenCalledWith("Section", {
+					where: { id: SECTION_ID, periodId: PERIOD_ID }
+				});
+				expect(savedTransaction().seriesId).toBeNull();
+			});
+
+			it("lets an installment win over the default of the section", async () => {
+				givenSectionRecurringByDefault(true);
+				givenStored();
+
+				await service.create(PERIOD, {
+					...input,
+					installment: { number: 2, total: 6 }
+				});
+
+				expect(seriesService.create).toHaveBeenCalledTimes(1);
+				expect(seriesService.create).toHaveBeenCalledWith(
+					manager,
+					PERIOD.userId,
+					"installment",
+					6
+				);
+			});
+
+			it("starts no series in a section that is not recurring by default", async () => {
+				givenSectionRecurringByDefault(false);
+				givenStored();
+
+				const result = await service.create(PERIOD, input, "following");
+
+				expect(seriesService.create).not.toHaveBeenCalled();
+				expect(seriesService.lockMonthsFrom).not.toHaveBeenCalled();
+				expect(manager.findOne).not.toHaveBeenCalledWith(
+					"User",
+					expect.anything()
+				);
+				expect(savedTransaction().seriesId).toBeNull();
+				expect(result.propagation).toBeNull();
+			});
 		});
 
 		it("ignores the scope for a row without series and locks no user", async () => {
