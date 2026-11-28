@@ -105,12 +105,16 @@ export class TransactionsService {
 			shareType = null,
 			shareValue = null,
 			notes = null,
-			recurring = false,
+			recurring,
 			installment,
 			...fields
 		} = createTransactionDto;
 		this.assertValidShare({ shareType, shareValue });
-		const kind = seriesKindOf(recurring, installment);
+		const kind = seriesKindOf(
+			recurring ??
+				(await this.isRecurringByDefault(period.id, fields.sectionId)),
+			installment
+		);
 
 		return await this.transactionsRepository.manager.transaction(
 			async manager => {
@@ -542,6 +546,19 @@ export class TransactionsService {
 			where: { id: periodId },
 			lock: { mode: "pessimistic_read" }
 		});
+	}
+
+	private async isRecurringByDefault(
+		periodId: string,
+		sectionId: string
+	): Promise<boolean> {
+		const section =
+			await this.transactionsRepository.manager.findOne<TransactionSection>(
+				"Section",
+				{ where: { id: sectionId, periodId } }
+			);
+
+		return section?.recurringByDefault ?? false;
 	}
 
 	private async lockSectionForShare(

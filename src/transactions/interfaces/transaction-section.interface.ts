@@ -6,4 +6,5 @@ export interface TransactionSection {
 	code: string;
 	shareType: ShareType;
 	shareValue: number;
+	recurringByDefault: boolean;
 }
