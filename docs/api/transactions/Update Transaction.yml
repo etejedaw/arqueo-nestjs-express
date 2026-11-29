@@ -71,6 +71,7 @@ docs: |-
   - `recurring` (boolean) — `true` en una fila sin serie la pone en una serie recurrente nueva (con `scope=following`, la crea también en los meses siguientes); en una fila de una serie cerrada, la pasa a una serie recurrente nueva; en una de una serie recurrente abierta no hace nada. `false` en una fila de una serie, de cualquier tipo, cierra la serie y borra sus filas de los meses siguientes, cualquiera sea el `scope`; la fila queda en la serie. En una fila sin serie no hace nada.
   - `installment` (`{ number, total }`, mismas reglas que en `Create Transaction`) — convierte una fila sin serie en cuota (con `scope=following`, la crea también en los meses siguientes, numerada por la distancia en meses y hasta el total). Las cuotas no se editan una vez puestas.
   - `recurring: true` no se combina con `installment`.
+  - El `recurringByDefault` de la sección solo vale al crear una fila: editarla, o moverla a una sección recurrente por defecto, no la pone en una serie.
 
   Con `scope=following`, en una fila de una serie:
 
