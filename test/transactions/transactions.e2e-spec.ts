@@ -6988,6 +6988,349 @@ describe("rows of an erratic user", () => {
 	});
 });
 
+describe("Series journey over HTTP", () => {
+	it("carries recurring rows and installments across months, propagates and deletes with scope following, and stops repeating", async () => {
+		const { authorization } = await startJourney();
+
+		await createMonthOverHttp(authorization, 2026, 10);
+		const hogar = await postSection(authorization, 2026, 10, HOGAR);
+		const creditos = await postSection(authorization, 2026, 10, {
+			name: "Créditos",
+			type: "expense"
+		});
+		const servicios = await postSection(authorization, 2026, 10, {
+			name: "Servicios",
+			type: "expense",
+			countsInTotal: false,
+			recurringByDefault: true
+		});
+		expect([hogar.status, creditos.status, servicios.status]).toEqual([
+			201, 201, 201
+		]);
+		expect(servicios.body).toMatchObject({ recurringByDefault: true });
+
+		const arriendo = await postTransaction(
+			authorization,
+			validBody(idOf(hogar), {
+				paid: true,
+				notes: "Depto",
+				recurring: true
+			}),
+			2026,
+			10
+		);
+		expect(arriendo.status).toBe(201);
+		expect(arriendo.body).toMatchObject({
+			series: { kind: "recurring" },
+			installment: null,
+			propagation: null
+		});
+		const item = await api()
+			.post(`${transactionPath(2026, 10, idOf(arriendo))}/items`)
+			.set("Authorization", authorization)
+			.send({
+				description: "Arriendo octubre",
+				amount: 950_000,
+				date: "2026-10-05"
+			});
+		expect(item.status).toBe(201);
+
+		const cmr = await postTransaction(
+			authorization,
+			{
+				sectionId: idOf(creditos),
+				description: "CMR",
+				amount: 120_000,
+				installment: { number: 16, total: 18 }
+			},
+			2026,
+			10
+		);
+		expect(cmr.status).toBe(201);
+		expect(cmr.body).toMatchObject({
+			installment: { number: 16, total: 18 }
+		});
+		const ripley = await postTransaction(
+			authorization,
+			{
+				sectionId: idOf(creditos),
+				description: "Ripley",
+				amount: 510_000,
+				installment: { number: 2, total: 8 }
+			},
+			2026,
+			10
+		);
+		expect(ripley.status).toBe(201);
+
+		const netflix = await postTransaction(
+			authorization,
+			{
+				sectionId: idOf(servicios),
+				description: "Netflix",
+				amount: 12_990
+			},
+			2026,
+			10
+		);
+		expect(netflix.status).toBe(201);
+		expect(netflix.body).toMatchObject({ series: { kind: "recurring" } });
+		const oneOff = await postTransaction(
+			authorization,
+			{
+				sectionId: idOf(servicios),
+				description: "Compra puntual",
+				amount: 5000,
+				recurring: false
+			},
+			2026,
+			10
+		);
+		expect(oneOff.status).toBe(201);
+		expect(oneOff.body).toMatchObject({ series: null });
+
+		const invalid = {
+			sectionId: idOf(creditos),
+			description: "X",
+			amount: 1
+		};
+		const overTotal = await postTransaction(
+			authorization,
+			{ ...invalid, installment: { number: 9, total: 8 } },
+			2026,
+			10
+		);
+		const bothKinds = await postTransaction(
+			authorization,
+			{
+				...invalid,
+				recurring: true,
+				installment: { number: 1, total: 8 }
+			},
+			2026,
+			10
+		);
+		const bogusScope = await withScope(
+			api().post(transactionsPath(2026, 10)),
+			"bogus"
+		)
+			.set("Authorization", authorization)
+			.send(invalid);
+		const installmentOnRecurring = await patchTransaction(
+			authorization,
+			idOf(arriendo),
+			{ installment: { number: 1, total: 3 } },
+			2026,
+			10
+		);
+		const recurringOnInstallment = await patchTransaction(
+			authorization,
+			idOf(cmr),
+			{ recurring: true },
+			2026,
+			10
+		);
+		expect([overTotal.status, bothKinds.status, bogusScope.status]).toEqual(
+			[422, 422, 422]
+		);
+		expectError(
+			installmentOnRecurring,
+			409,
+			"TRANSACTION_ALREADY_IN_SERIES"
+		);
+		expectError(recurringOnInstallment, 409, "INSTALLMENT_ALREADY_SET");
+
+		await createMonthOverHttp(authorization, 2026, 11);
+		expect(
+			await rowsNamed(authorization, 2026, 11, "Arriendo")
+		).toMatchObject([
+			{ amount: 950_000, paid: false, items: [], notes: "Depto" }
+		]);
+		expect(await rowsNamed(authorization, 2026, 11, "CMR")).toMatchObject([
+			{ installment: { number: 17, total: 18 } }
+		]);
+		expect(
+			await rowsNamed(authorization, 2026, 11, "Netflix")
+		).toHaveLength(1);
+		expect(
+			await rowsNamed(authorization, 2026, 11, "Compra puntual")
+		).toEqual([]);
+
+		await createMonthOverHttp(authorization, 2026, 12);
+		const [lastCmr] = await rowsNamed(authorization, 2026, 12, "CMR");
+		expect(lastCmr.installment).toEqual({ number: 18, total: 18 });
+		expectRecentTime(lastCmr.series?.endedAt ?? null);
+		await createMonthOverHttp(authorization, 2027, 1);
+		expect(await rowsNamed(authorization, 2027, 1, "CMR")).toEqual([]);
+		expect(await rowsNamed(authorization, 2027, 1, "Ripley")).toMatchObject(
+			[{ installment: { number: 5, total: 8 } }]
+		);
+
+		await createMonthOverHttp(authorization, 2027, 3);
+		expect(await rowsNamed(authorization, 2027, 3, "Ripley")).toMatchObject(
+			[{ installment: { number: 7, total: 8 } }]
+		);
+		await createMonthOverHttp(authorization, 2027, 2);
+		expect(await rowsNamed(authorization, 2027, 2, "Ripley")).toMatchObject(
+			[{ installment: { number: 6, total: 8 } }]
+		);
+		expect(
+			await rowsNamed(authorization, 2027, 2, "Arriendo")
+		).toHaveLength(1);
+
+		const [marchArriendo] = await rowsNamed(
+			authorization,
+			2027,
+			3,
+			"Arriendo"
+		);
+		const gap = await withScope(
+			api().delete(transactionPath(2027, 3, marchArriendo.id)),
+			"this"
+		).set("Authorization", authorization);
+		expect(gap.status).toBe(204);
+		await createMonthOverHttp(authorization, 2027, 4);
+		expect(
+			await rowsNamed(authorization, 2027, 4, "Arriendo")
+		).toHaveLength(1);
+		expect(await rowsNamed(authorization, 2027, 4, "Ripley")).toMatchObject(
+			[{ installment: { number: 8, total: 8 } }]
+		);
+
+		const [januaryArriendo] = await rowsNamed(
+			authorization,
+			2027,
+			1,
+			"Arriendo"
+		);
+		const patchJanuaryFollowing = async (body: object) =>
+			await withScope(
+				api().patch(transactionPath(2027, 1, januaryArriendo.id)),
+				"following"
+			)
+				.set("Authorization", authorization)
+				.send(body);
+		const raised = await patchJanuaryFollowing({ amount: 1_000_000 });
+		expect(raised.status).toBe(200);
+		expect((raised.body as SeriesRowBody).propagation).toEqual({
+			applied: [
+				{ year: 2027, month: 2 },
+				{ year: 2027, month: 4 }
+			],
+			skipped: []
+		});
+		expect(
+			await rowsNamed(authorization, 2027, 2, "Arriendo")
+		).toMatchObject([{ amount: 1_000_000 }]);
+		expect(
+			await rowsNamed(authorization, 2026, 12, "Arriendo")
+		).toMatchObject([{ amount: 950_000 }]);
+
+		const vivienda = { name: "Vivienda", type: "expense" };
+		const januaryVivienda = await postSection(
+			authorization,
+			2027,
+			1,
+			vivienda
+		);
+		const februaryVivienda = await postSection(
+			authorization,
+			2027,
+			2,
+			vivienda
+		);
+		expect([januaryVivienda.status, februaryVivienda.status]).toEqual([
+			201, 201
+		]);
+		const moved = await patchJanuaryFollowing({
+			sectionId: idOf(januaryVivienda)
+		});
+		expect(moved.status).toBe(200);
+		expect((moved.body as SeriesRowBody).propagation).toEqual({
+			applied: [{ year: 2027, month: 2 }],
+			skipped: [{ year: 2027, month: 4 }]
+		});
+		expect(
+			await rowsNamed(authorization, 2027, 2, "Arriendo")
+		).toMatchObject([{ sectionId: idOf(februaryVivienda) }]);
+		const aprilHogarId = await sectionIdByCode(
+			authorization,
+			2027,
+			4,
+			"hogar"
+		);
+		expect(
+			await rowsNamed(authorization, 2027, 4, "Arriendo")
+		).toMatchObject([{ sectionId: aprilHogarId }]);
+
+		const januaryHogarId = await sectionIdByCode(
+			authorization,
+			2027,
+			1,
+			"hogar"
+		);
+		const gym = await withScope(
+			api().post(transactionsPath(2027, 1)),
+			"following"
+		)
+			.set("Authorization", authorization)
+			.send({
+				sectionId: januaryHogarId,
+				description: "Gimnasio",
+				amount: 30_000,
+				recurring: true
+			});
+		expect(gym.status).toBe(201);
+		expect((gym.body as SeriesRowBody).propagation).toEqual({
+			applied: [
+				{ year: 2027, month: 2 },
+				{ year: 2027, month: 3 },
+				{ year: 2027, month: 4 }
+			],
+			skipped: []
+		});
+		const [marchGym] = await rowsNamed(authorization, 2027, 3, "Gimnasio");
+		const cancelled = await withScope(
+			api().delete(transactionPath(2027, 3, marchGym.id)),
+			"following"
+		).set("Authorization", authorization);
+		expect(cancelled.status).toBe(204);
+		expect(await rowsNamed(authorization, 2027, 4, "Gimnasio")).toEqual([]);
+		const februaryGym = await rowsNamed(authorization, 2027, 2, "Gimnasio");
+		expect(februaryGym).toHaveLength(1);
+		expectRecentTime(februaryGym[0].series?.endedAt ?? null);
+
+		const [februaryNetflix] = await rowsNamed(
+			authorization,
+			2027,
+			2,
+			"Netflix"
+		);
+		const stopped = await withScope(
+			api().patch(transactionPath(2027, 2, februaryNetflix.id)),
+			"following"
+		)
+			.set("Authorization", authorization)
+			.send({ recurring: false });
+		expect(stopped.status).toBe(200);
+		expectRecentTime(
+			(stopped.body as SeriesRowBody).series?.endedAt ?? null
+		);
+		expect(await rowsNamed(authorization, 2027, 3, "Netflix")).toEqual([]);
+		expect(await rowsNamed(authorization, 2027, 4, "Netflix")).toEqual([]);
+		expect(await rowsNamed(authorization, 2027, 2, "Netflix")).toHaveLength(
+			1
+		);
+
+		await createMonthOverHttp(authorization, 2026, 9);
+		const septemberRows = await getTransactions(authorization, 2026, 9);
+		const septemberSections = await getSections(authorization, 2026, 9);
+		expect(septemberRows.status).toBe(200);
+		expect(septemberRows.body).toEqual([]);
+		expect(septemberSections.body).toHaveLength(3);
+	});
+});
+
 function storedRowOverrides() {
 	return {
 		description: "Arriendo",
@@ -7274,4 +7617,42 @@ async function periodOf(userId: string, month: number) {
 
 function transactionsRepository() {
 	return testApp().get(DataSource).getRepository(Transaction);
+}
+
+async function createMonthOverHttp(
+	authorization: string,
+	year: number,
+	month: number
+): Promise<void> {
+	const response = await postMonth(authorization, year, month);
+	expect(response.status).toBe(201);
+}
+
+async function rowsNamed(
+	authorization: string,
+	year: number,
+	month: number,
+	description: string
+): Promise<(TransactionBody & SeriesRowBody)[]> {
+	const response = await getTransactions(authorization, year, month);
+	expect(response.status).toBe(200);
+
+	return (response.body as (TransactionBody & SeriesRowBody)[]).filter(
+		row => row.description === description
+	);
+}
+
+async function sectionIdByCode(
+	authorization: string,
+	year: number,
+	month: number,
+	code: string
+): Promise<string> {
+	const response = await getSections(authorization, year, month);
+	const section = (response.body as { id: string; code: string }[]).find(
+		item => item.code === code
+	);
+	if (!section) throw new Error(`Section ${code} does not exist`);
+
+	return section.id;
 }
