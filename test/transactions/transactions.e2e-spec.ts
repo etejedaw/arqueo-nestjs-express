@@ -5094,6 +5094,176 @@ describe("POST /v1/periods/:year/:month/transactions in a series", () => {
 	});
 });
 
+describe("POST /v1/periods/:year/:month/transactions in a section recurring by default", () => {
+	it("starts a recurring series when recurring does not come", async () => {
+		const { authorization, sectionIds } = await setupSeriesMonths({
+			recurringByDefault: true
+		});
+
+		const response = await postInSeries(
+			authorization,
+			validBody(sectionIds[MONTH])
+		);
+
+		expect(response.status).toBe(201);
+		expect(response.body).toMatchObject({
+			series: { kind: "recurring", endedAt: null },
+			installment: null,
+			propagation: null
+		});
+		expect(await seriesMonths(seriesIdOf(response))).toEqual(["2026-09"]);
+		await expectSeriesInvariants();
+	});
+
+	it("copies the row into the following months with scope=following", async () => {
+		const { authorization, sectionIds } = await setupSeriesMonths({
+			recurringByDefault: true
+		});
+
+		const response = await postInSeries(
+			authorization,
+			validBody(sectionIds[MONTH]),
+			"following"
+		);
+
+		expect((response.body as SeriesRowBody).propagation).toEqual({
+			applied: [
+				{ year: YEAR, month: 10 },
+				{ year: YEAR, month: 11 }
+			],
+			skipped: []
+		});
+		expect(await seriesMonths(seriesIdOf(response))).toEqual([
+			"2026-09",
+			"2026-10",
+			"2026-11"
+		]);
+		await expectSeriesInvariants();
+	});
+
+	it("creates a row without series with recurring: false", async () => {
+		const { user, authorization, sectionIds } = await setupSeriesMonths({
+			recurringByDefault: true
+		});
+
+		const response = await postInSeries(
+			authorization,
+			validBody(sectionIds[MONTH], { recurring: false }),
+			"following"
+		);
+
+		expect(response.status).toBe(201);
+		expect(response.body).toMatchObject({
+			series: null,
+			propagation: null
+		});
+		expect(await seriesIdsOfUser(user.id)).toEqual([]);
+		expect(await countOf(Transaction)).toBe(1);
+	});
+
+	it("lets an installment win over the default of the section", async () => {
+		const { user, authorization, sectionIds } = await setupSeriesMonths({
+			recurringByDefault: true
+		});
+
+		const response = await postInSeries(
+			authorization,
+			validBody(sectionIds[MONTH], {
+				installment: { number: 1, total: 6 }
+			})
+		);
+
+		expect(response.body).toMatchObject({
+			series: { kind: "installment" },
+			installment: { number: 1, total: 6 }
+		});
+		expect(await seriesIdsOfUser(user.id)).toHaveLength(1);
+	});
+
+	it("creates a row without series in a section that is not recurring by default", async () => {
+		const { user, authorization, sectionIds } = await setupSeriesMonths({
+			recurringByDefault: false
+		});
+
+		const response = await postInSeries(
+			authorization,
+			validBody(sectionIds[MONTH]),
+			"following"
+		);
+
+		expect(response.body).toMatchObject({
+			series: null,
+			propagation: null
+		});
+		expect(await seriesIdsOfUser(user.id)).toEqual([]);
+	});
+
+	it("answers 404 for a recurring section of another month and starts no series", async () => {
+		const { user, authorization, sectionIds } = await setupSeriesMonths({
+			recurringByDefault: true
+		});
+
+		const response = await postInSeries(
+			authorization,
+			validBody(sectionIds[10]),
+			"following"
+		);
+
+		expectError(response, 404, "SECTION_NOT_FOUND");
+		expect(await seriesIdsOfUser(user.id)).toEqual([]);
+	});
+
+	it.each(["this", "following"])(
+		"does not apply the default to a PATCH with scope=%s of a row without series",
+		async scope => {
+			const { user, authorization, sectionIds } = await setupSeriesMonths(
+				{
+					recurringByDefault: true
+				}
+			);
+			const row = await createTransaction(sectionIds[MONTH]);
+
+			const response = await patchInSeries(
+				authorization,
+				row.id,
+				{ description: "Feria", amount: 12_000 },
+				scope
+			);
+
+			expect(response.status).toBe(200);
+			expect(response.body).toMatchObject({
+				description: "Feria",
+				series: null,
+				propagation: null
+			});
+			expect(await seriesIdsOfUser(user.id)).toEqual([]);
+		}
+	);
+
+	it("does not apply the default when a row moves into a recurring section", async () => {
+		const { user, authorization, sectionIds } = await setupSeriesMonths();
+		const recurringSection = await createSection(
+			(await periodOf(user.id, MONTH)).id,
+			{ code: "servicios", recurringByDefault: true }
+		);
+		const row = await createTransaction(sectionIds[MONTH]);
+
+		const response = await patchInSeries(
+			authorization,
+			row.id,
+			{ sectionId: recurringSection.id },
+			"following"
+		);
+
+		expect(response.body).toMatchObject({
+			sectionId: recurringSection.id,
+			series: null,
+			propagation: null
+		});
+		expect(await seriesIdsOfUser(user.id)).toEqual([]);
+	});
+});
+
 describe("GET /v1/periods/:year/:month/transactions in a series", () => {
 	it("lists each row with its series and its installment", async () => {
 		const { user, authorization, sectionIds } = await setupSeriesMonths();
@@ -6995,17 +7165,23 @@ interface SeriesRowBody {
 
 const SERIES_MONTHS = [8, 9, 10, 11];
 
-async function setupSeriesMonths() {
+async function setupSeriesMonths(sectionOverrides: DeepPartial<Section> = {}) {
 	const { user, authorization } = await createUserWithSession();
 	const sectionIds: Record<number, string> = {};
 	for (const month of SERIES_MONTHS) {
 		const period = await createPeriod(user.id, YEAR, month);
-		const section = await createSection(period.id, {
-			code: "hogar",
-			name: "Hogar",
-			shareType: "percent",
-			shareValue: 50
-		});
+		const section = await createSection(
+			period.id,
+			Object.assign(
+				{
+					code: "hogar",
+					name: "Hogar",
+					shareType: "percent" as const,
+					shareValue: 50
+				},
+				sectionOverrides
+			)
+		);
 		sectionIds[month] = section.id;
 	}
 
