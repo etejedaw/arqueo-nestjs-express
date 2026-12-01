@@ -38,8 +38,8 @@ bower_components
 build/Release
 
 # Compiled output (NestJS)
-/dist
-/build
+**/dist
+**/build
 /tmp
 
 # Dependency directories

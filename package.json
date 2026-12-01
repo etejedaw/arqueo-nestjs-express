@@ -1,104 +1,50 @@
 {
-	"name": "arqueo-nestjs-express",
+	"name": "arqueo",
 	"version": "0.0.1",
-	"description": "",
-	"author": "Esteban Tejeda <contacto@etejeda.dev> (https://www.etejeda.dev)",
 	"private": true,
+	"author": "Esteban Tejeda <contacto@etejeda.dev> (https://www.etejeda.dev)",
 	"license": "AGPL-3.0-only",
+	"packageManager": "npm@11.21.3",
+	"workspaces": [
+		"apps/*"
+	],
 	"scripts": {
-		"build": "nest build",
-		"prepare": "husky",
-		"format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
-		"start": "nest start",
-		"start:dev": "nest start --watch",
-		"start:debug": "nest start --debug --watch",
-		"start:prod": "node dist/src/main",
-		"lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
-		"test": "NODE_OPTIONS=--experimental-vm-modules jest",
-		"test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch",
-		"test:cov": "NODE_OPTIONS=--experimental-vm-modules jest --coverage",
-		"test:debug": "node --experimental-vm-modules --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-		"test:e2e": "NODE_OPTIONS=--experimental-vm-modules jest --config ./test/jest-e2e.json",
-		"typeorm": "node --env-file-if-exists=.env node_modules/typeorm/cli-ts-node-commonjs.js -d src/database/data-source.ts",
-		"migration:generate": "npm run typeorm -- migration:generate",
-		"migration:create": "typeorm-ts-node-commonjs migration:create",
-		"migration:run": "npm run typeorm -- migration:run",
-		"migration:revert": "npm run typeorm -- migration:revert"
+		"dev:api": "npm run start:dev -w apps/api",
+		"build:api": "npm run build -w apps/api",
+		"db": "docker compose -f apps/api/docker-compose.yml up -d",
+		"db:down": "docker compose -f apps/api/docker-compose.yml down",
+		"test:api": "npm run test -w apps/api",
+		"test:e2e:api": "npm run test:e2e -w apps/api",
+		"migration:generate": "npm run migration:generate -w apps/api --",
+		"migration:create": "npm run migration:create -w apps/api --",
+		"migration:run": "npm run migration:run -w apps/api",
+		"migration:revert": "npm run migration:revert -w apps/api",
+		"lint": "eslint .",
+		"lint:fix": "eslint . --fix",
+		"format": "prettier --write \"apps/api/{src,test}/**/*.ts\"",
+		"typecheck": "npm run typecheck -w apps/api",
+		"prepare": "husky"
 	},
-	"dependencies": {
-		"@nestjs/common": "^12.1.2",
-		"@nestjs/config": "^12.0.1",
-		"@nestjs/core": "^12.1.2",
-		"@nestjs/jwt": "^12.0.2",
-		"@nestjs/mapped-types": "^12.0.0",
-		"@nestjs/platform-express": "^12.1.2",
-		"@nestjs/schedule": "^12.0.4",
-		"@nestjs/throttler": "^6.7.1",
-		"@nestjs/typeorm": "^12.0.2",
-		"bcrypt": "^6.0.0",
-		"class-transformer": "^0.5.1",
-		"class-validator": "^0.15.1",
-		"cookie-parser": "^1.4.7",
-		"helmet": "^8.3.0",
-		"pg": "^8.22.0",
-		"reflect-metadata": "^0.2.2",
-		"rxjs": "^7.8.1",
-		"typeorm": "^1.1.0"
+	"lint-staged": {
+		"*.{ts,js,mjs}": [
+			"eslint --fix",
+			"prettier --write"
+		],
+		"*.{json,md,yml,yaml}": [
+			"prettier --write"
+		]
 	},
 	"devDependencies": {
-		"@eslint/eslintrc": "^3.2.0",
 		"@eslint/js": "^9.18.0",
-		"@nestjs/cli": "^12.0.8",
-		"@nestjs/schematics": "^12.0.6",
-		"@nestjs/testing": "^12.1.2",
-		"@types/bcrypt": "^6.0.0",
-		"@types/cookie-parser": "^1.4.10",
-		"@types/express": "^5.0.0",
-		"@types/jest": "^30.0.0",
-		"@types/node": "^24.0.0",
-		"@types/supertest": "^7.0.0",
 		"eslint": "^9.18.0",
 		"eslint-config-prettier": "^10.0.1",
 		"eslint-plugin-prettier": "^5.2.2",
 		"eslint-plugin-simple-import-sort": "^14.0.0",
 		"globals": "^17.0.0",
 		"husky": "^9.1.7",
-		"jest": "^30.5.2",
 		"lint-staged": "^17.2.0",
 		"prettier": "^3.4.2",
-		"source-map-support": "^0.5.21",
-		"supertest": "^7.0.0",
-		"ts-jest": "^29.4.14",
-		"ts-loader": "^9.5.2",
-		"ts-node": "^10.9.2",
-		"tsconfig-paths": "^4.2.0",
 		"typescript": "^6.0.3",
 		"typescript-eslint": "^8.71.0"
-	},
-	"jest": {
-		"moduleFileExtensions": [
-			"js",
-			"json",
-			"ts"
-		],
-		"rootDir": ".",
-		"roots": [
-			"<rootDir>/test"
-		],
-		"testRegex": ".*\\.spec\\.ts$",
-		"transform": {
-			"^.+\\.(t|j)s$": "ts-jest"
-		},
-		"collectCoverageFrom": [
-			"src/**/*.(t|j)s"
-		],
-		"coverageDirectory": "coverage",
-		"testEnvironment": "node"
-	},
-	"lint-staged": {
-		"*.ts": [
-			"eslint --fix",
-			"prettier --write"
-		]
 	}
 }
