@@ -25,8 +25,8 @@ Los docs de AFFiNE están en el workspace `b48542ca-7422-4505-a933-3640ba923c2d`
 Configuración que usa `typeorm-migration`:
 
 - Pedir confirmación antes de cambiar una entidad o el esquema.
-- Antes de crear una migración, leer la sección "Base de datos" de [`docs/architecture.md`](docs/architecture.md#base-de-datos): nombres de constraints, tipos y el registro en `src/database/migrations/index.ts`.
-- DataSource del CLI: `src/database/data-source.ts`. Carpeta de migraciones: `src/database/migrations/`.
-- Comandos: `npm run migration:generate -- src/database/migrations/<Nombre>` y `npm run migration:create -- src/database/migrations/<Nombre>`.
+- Antes de crear una migración, leer la sección "Base de datos" de [`docs/architecture.md`](docs/architecture.md#base-de-datos): nombres de constraints, tipos y el registro en `apps/api/src/database/migrations/index.ts`.
+- DataSource del CLI: `apps/api/src/database/data-source.ts`. Carpeta de migraciones: `apps/api/src/database/migrations/`.
+- Comandos, desde la raíz y con la ruta relativa a `apps/api`: `npm run migration:generate -- src/database/migrations/<Nombre>` y `npm run migration:create -- src/database/migrations/<Nombre>`.
 - Estilo de las migraciones existentes: tabs, comillas dobles, `name = "<Clase>"` en la clase y cada sentencia en su propio template literal.
 - No correr `npm run migration:run`: avisar que la migración está lista y dejar que el usuario la aplique al arrancar la API.

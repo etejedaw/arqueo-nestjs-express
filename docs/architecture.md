@@ -2,12 +2,14 @@
 
 Cómo está diseñado el backend: patrones, convenciones y el porqué de cada decisión. Trae reglas generales con un ejemplo, no inventarios que crecen con el proyecto. No nombra el stack ni repite lo que se lee en el código o en `package.json` (librerías, opciones, valores por defecto), y no trae reglas del negocio, que están en [`business-rules.md`](business-rules.md). Los endpoints están documentados en `docs/api/`.
 
+El backend vive en `apps/api`: las rutas `src/` y `test/` de este documento son relativas a esa carpeta.
+
 ## Módulos por dominio
 
 El código se organiza por módulo de dominio, no por capa técnica:
 
 ```
-src/
+apps/api/src/
 ├── <módulo>/            # un módulo por dominio
 │   └── <submódulo>/     # parte del dominio que este módulo usa y nadie más
 ├── common/              # piezas transversales: config, decoradores, errores, filtros, pipes y módulos de apoyo que usan varios módulos
