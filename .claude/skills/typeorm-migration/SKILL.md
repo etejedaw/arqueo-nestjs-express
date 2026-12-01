@@ -16,9 +16,9 @@ Antes de crear la migración, averigua cómo trabaja el proyecto. Lo que defina 
 
 | Ajuste | Dónde mirarlo | Por defecto |
 | --- | --- | --- |
-| DataSource del CLI | Archivo con `new DataSource(...)` (típicamente `src/database/data-source.ts` o `src/data-source.ts`) | — |
+| DataSource del CLI | Archivo con `new DataSource(...)` (típicamente `src/database/data-source.ts` o `src/data-source.ts`, bajo `apps/<app>/` en un monorepo) | — |
 | Carpeta de migraciones | Opción `migrations` del DataSource, o la carpeta de las migraciones existentes | `src/database/migrations/` |
-| Comandos | Scripts `migration:*` o `typeorm` de `package.json` | `npx typeorm-ts-node-commonjs migration:generate -d <data-source> <ruta>/<Nombre>` |
+| Comandos | Scripts `migration:*` o `typeorm` del `package.json` de la app (y los de la raíz que delegan a ella en un monorepo) | `npx typeorm-ts-node-commonjs migration:generate -d <data-source> <ruta>/<Nombre>` |
 | Naming strategy | Opción `namingStrategy` del DataSource | La default de TypeORM |
 | Registro de migraciones | Si `migrations` es un array importado (ej: `migrations/index.ts`) en vez de un glob | Glob |
 
@@ -48,7 +48,7 @@ Si ya hay migraciones en la carpeta, **la más reciente es la referencia de esti
 - La base de desarrollo está levantada y accesible con la config del DataSource.
 - Todas las migraciones existentes ya están aplicadas en esa base (`migration:show`). Si falta alguna, el diff sale con cambios que no son tuyos: avisa al usuario en vez de generar.
 
-Ejemplo con los scripts típicos:
+Ejemplo con los scripts típicos (en un monorepo, desde la raíz y con la ruta relativa a la app):
 
 ```bash
 npm run migration:generate -- src/database/migrations/AddPhoneToUsers
