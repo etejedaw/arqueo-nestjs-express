@@ -40,6 +40,8 @@ build/Release
 # Compiled output (NestJS)
 **/dist
 **/build
+.angular/
+out-tsc/
 /tmp
 
 # Dependency directories
