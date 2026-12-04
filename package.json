@@ -9,33 +9,39 @@
 		"apps/*"
 	],
 	"scripts": {
+		"dev": "concurrently -k -n api,web -c blue,magenta \"npm run start:dev -w apps/api\" \"npm start -w apps/web\"",
 		"dev:api": "npm run start:dev -w apps/api",
+		"dev:web": "npm start -w apps/web",
 		"build:api": "npm run build -w apps/api",
+		"build:web": "npm run build -w apps/web",
 		"db": "docker compose -f apps/api/docker-compose.yml up -d",
 		"db:down": "docker compose -f apps/api/docker-compose.yml down",
 		"test:api": "npm run test -w apps/api",
 		"test:e2e:api": "npm run test:e2e -w apps/api",
+		"test:web": "npm run test -w apps/web -- --watch=false",
 		"migration:generate": "npm run migration:generate -w apps/api --",
 		"migration:create": "npm run migration:create -w apps/api --",
 		"migration:run": "npm run migration:run -w apps/api",
 		"migration:revert": "npm run migration:revert -w apps/api",
 		"lint": "eslint .",
 		"lint:fix": "eslint . --fix",
-		"format": "prettier --write \"apps/api/{src,test}/**/*.ts\"",
-		"typecheck": "npm run typecheck -w apps/api",
+		"format": "prettier --write \"apps/api/{src,test}/**/*.ts\" \"apps/web/src/**/*.{ts,html,css}\"",
+		"typecheck": "npm run typecheck -w apps/api -w apps/web",
 		"prepare": "husky"
 	},
 	"lint-staged": {
-		"*.{ts,js,mjs}": [
+		"*.{ts,js,mjs,html}": [
 			"eslint --fix",
 			"prettier --write"
 		],
-		"*.{json,md,yml,yaml}": [
+		"*.{css,json,md,yml,yaml}": [
 			"prettier --write"
 		]
 	},
 	"devDependencies": {
 		"@eslint/js": "^9.18.0",
+		"angular-eslint": "^22.8.0",
+		"concurrently": "^10.1.0",
 		"eslint": "^9.18.0",
 		"eslint-config-prettier": "^10.0.1",
 		"eslint-plugin-prettier": "^5.2.2",
