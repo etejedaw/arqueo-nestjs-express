@@ -1,0 +1,43 @@
+{
+	"name": "@arqueo/web",
+	"scripts": {
+		"start": "ng serve",
+		"build": "ng build",
+		"watch": "ng build --watch --configuration development",
+		"test": "ng test",
+		"typecheck": "ngc -p tsconfig.app.json --noEmit && ngc -p tsconfig.spec.json --noEmit"
+	},
+	"private": true,
+	"dependencies": {
+		"@angular/cdk": "^22.3.2",
+		"@angular/common": "^22.3.0",
+		"@angular/compiler": "^22.3.0",
+		"@angular/core": "^22.3.0",
+		"@angular/forms": "^22.3.0",
+		"@angular/platform-browser": "^22.3.0",
+		"@angular/router": "^22.3.0",
+		"@floating-ui/dom": "^1.8.0",
+		"material-icons": "^1.13.14",
+		"ng-primitives": "^0.132.0",
+		"rxjs": "~7.8.0",
+		"tslib": "^2.3.0"
+	},
+	"devDependencies": {
+		"@angular/build": "^22.3.0",
+		"@angular/cli": "^22.3.0",
+		"@angular/compiler-cli": "^22.3.0",
+		"@tailwindcss/postcss": "^4.3.5",
+		"@testing-library/angular": "^19.6.0",
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/jest-dom": "^8.0.0",
+		"@testing-library/user-event": "^14.6.14",
+		"jsdom": "^31.0.1",
+		"postcss": "^8.5.34",
+		"tailwindcss": "^4.3.5",
+		"typescript": "~6.0.2",
+		"vitest": "^5.0.0"
+	},
+	"description": "Frontend de Arqueo, app de finanzas personales",
+	"author": "Esteban Tejeda <contacto@etejeda.dev> (https://www.etejeda.dev)",
+	"license": "AGPL-3.0-only"
+}
