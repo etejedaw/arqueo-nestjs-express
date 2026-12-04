@@ -1,0 +1,29 @@
+:root[data-theme="arqueo-dark"] {
+	--color-canvas: #0b0f14;
+	--color-sidebar: #0f141a;
+	--color-surface: #141a21;
+	--color-surface-hover: #1b222b;
+	--color-input-bg: #0e1318;
+
+	--color-fg: #e6edf3;
+	--color-fg-secondary: #9aa7b4;
+	--color-fg-muted: #7d8a97;
+
+	--color-brand: #2dd4bf;
+	--color-brand-hover: #5eead4;
+	--color-brand-solid: #0f766e;
+	--color-brand-solid-hover: #115e59;
+	--color-brand-subtle: rgba(45, 212, 191, 0.12);
+	--color-brand-glow: rgba(45, 212, 191, 0.25);
+
+	--color-success: #22c55e;
+	--color-warning: #f59e0b;
+	--color-danger: #f87171;
+	--color-info: #60a5fa;
+
+	--color-income: #34d399;
+	--color-expense: #fb7185;
+
+	--color-line: rgba(148, 163, 184, 0.14);
+	--color-line-hover: rgba(148, 163, 184, 0.28);
+}
