@@ -1,0 +1,60 @@
+<app-skip-link />
+
+<div class="flex h-dvh flex-col">
+	<header
+		class="z-40 h-[var(--topbar-height)] shrink-0 border-b border-line bg-canvas/80 backdrop-blur-xl"
+	>
+		<div
+			class="mx-auto flex h-full max-w-[var(--page-max-width)] items-center gap-3 px-[var(--page-pad-x)]"
+		>
+			<a
+				routerLink="/"
+				class="flex min-h-[44px] shrink-0 items-center gap-2 text-fg no-underline hover:text-fg"
+				aria-label="Arqueo, inicio"
+			>
+				<span
+					aria-hidden="true"
+					class="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-solid text-white"
+				>
+					<span class="material-icons text-lg">savings</span>
+				</span>
+				<span
+					aria-hidden="true"
+					class="font-display text-lg font-bold tracking-tight"
+					>Arqueo</span
+				>
+			</a>
+
+			<div class="ml-auto flex min-w-0 items-center gap-2">
+				@if (user(); as currentUser) {
+				<span
+					class="min-w-0 truncate text-sm font-medium text-fg-secondary"
+					[title]="currentUser.email"
+					>{{ currentUser.name }}</span
+				>
+				}
+				<button
+					uiButton
+					variant="ghost"
+					type="button"
+					class="shrink-0 tap:min-w-[44px]"
+					[attr.aria-busy]="isLoggingOut() ? true : null"
+					(click)="logout()"
+				>
+					<span aria-hidden="true" class="material-icons text-lg"
+						>logout</span
+					>
+					<span class="max-sm:sr-only">Cerrar sesión</span>
+				</button>
+			</div>
+		</div>
+	</header>
+
+	<main appPageScroller class="flex-1">
+		<div class="page-shell flex-1">
+			<router-outlet />
+		</div>
+	</main>
+</div>
+
+<ui-toast-container />
