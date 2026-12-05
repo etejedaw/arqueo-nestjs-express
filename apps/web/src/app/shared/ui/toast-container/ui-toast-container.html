@@ -1,0 +1,26 @@
+<ng-template #toastTemplate let-toast="context">
+	<div
+		ngpToast
+		class="pointer-events-auto flex w-[calc(100vw-2rem)] max-w-[380px] items-start gap-2.5 rounded-md border px-3.5 py-2.5 shadow-toast backdrop-blur-md transition-[transform,translate,opacity,display] transition-discrete duration-150 data-[swipe-direction=down]:translate-y-[var(--ngp-toast-swipe-amount-y)] data-[swipe-direction=left]:translate-x-[var(--ngp-toast-swipe-amount-x)] data-[swipe-direction=right]:translate-x-[var(--ngp-toast-swipe-amount-x)] data-[visible=false]:hidden data-[visible=false]:opacity-0 motion-reduce:transition-none"
+		[class]="classesFor(toast.variant)"
+	>
+		<span aria-hidden="true" class="material-icons mt-0.5 text-base"
+			>{{ iconFor(toast.variant) }}</span
+		>
+		<span class="flex-1 text-compact leading-snug text-fg"
+			>{{ toast.message }}</span
+		>
+		<button
+			uiIconButton
+			shape="circle"
+			type="button"
+			class="-my-1 -mr-[6px] shrink-0"
+			aria-label="Cerrar aviso"
+			(click)="toast.onDismiss?.()"
+		>
+			<span aria-hidden="true" class="material-icons text-base"
+				>close</span
+			>
+		</button>
+	</div>
+</ng-template>
