@@ -5,7 +5,7 @@ import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 	template: `
 		<section
 			class="flex flex-col items-center px-4 py-12 text-center"
-			[attr.aria-label]="title()"
+			[attr.aria-label]="heading()"
 		>
 			<div
 				aria-hidden="true"
@@ -20,7 +20,7 @@ import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 				>
 			</div>
 			<h2 class="m-0 mb-1.5 font-display text-lg font-semibold text-fg">
-				{{ title() }}
+				{{ heading() }}
 			</h2>
 			@if (hint()) {
 				<p
@@ -37,6 +37,6 @@ import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 })
 export class UiEmptyState {
 	readonly icon = input.required<string>();
-	readonly title = input.required<string>();
+	readonly heading = input.required<string>();
 	readonly hint = input("");
 }

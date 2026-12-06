@@ -56,6 +56,15 @@ describe("ErrorPage", () => {
 		).toBeInTheDocument();
 	});
 
+	it.each([NotFound, Forbidden])(
+		"does not leave a native tooltip on %o",
+		async page => {
+			await renderPage(page);
+
+			expect(document.body.querySelector("[title]")).toBeNull();
+		}
+	);
+
 	it("goes back when there is history", async () => {
 		const user = userEvent.setup();
 		const { back, navigate } = await renderPage(NotFound);

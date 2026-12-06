@@ -57,4 +57,10 @@ describe("Home", () => {
 		expect(screen.queryByRole("button")).not.toBeInTheDocument();
 		expect(screen.queryByRole("link")).not.toBeInTheDocument();
 	});
+
+	it("does not leave a native tooltip on the empty state", async () => {
+		await renderHome();
+
+		expect(document.body.querySelector("[title]")).toBeNull();
+	});
 });

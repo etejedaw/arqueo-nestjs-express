@@ -9,7 +9,7 @@ import { ErrorPage } from "./error-page";
 		<app-error-page
 			code="403"
 			icon="lock"
-			title="No tienes acceso"
+			heading="No tienes acceso"
 			message="Tu cuenta no tiene permiso para ver esta página. Si crees que debería tenerlo, pídeselo a quien administra Arqueo."
 		/>
 	`,

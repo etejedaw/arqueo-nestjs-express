@@ -9,7 +9,7 @@ import { ErrorPage } from "./error-page";
 		<app-error-page
 			code="404"
 			icon="travel_explore"
-			title="Página no encontrada"
+			heading="Página no encontrada"
 			message="Esta página no existe o cambió de lugar. Revisa la dirección o vuelve al inicio."
 		/>
 	`,

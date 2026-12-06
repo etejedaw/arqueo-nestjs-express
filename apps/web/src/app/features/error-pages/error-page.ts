@@ -18,7 +18,7 @@ const HOME_URL = "/";
 	template: `
 		<section
 			class="relative isolate flex min-h-[70vh] flex-col items-center justify-center px-4 py-16 text-center"
-			[attr.aria-labelledby]="titleId()"
+			[attr.aria-labelledby]="headingId()"
 		>
 			<div
 				aria-hidden="true"
@@ -42,9 +42,9 @@ const HOME_URL = "/";
 			</p>
 			<h1
 				class="m-0 mt-2 font-display text-2xl font-bold tracking-tight sm:text-3xl"
-				[id]="titleId()"
+				[id]="headingId()"
 			>
-				{{ title() }}
+				{{ heading() }}
 			</h1>
 			<p class="m-0 mt-3 max-w-md text-sm text-fg-secondary">
 				{{ message() }}
@@ -82,12 +82,14 @@ export class ErrorPage {
 
 	readonly code = input.required<string>();
 	readonly icon = input.required<string>();
-	readonly title = input.required<string>();
+	readonly heading = input.required<string>();
 	readonly message = input.required<string>();
 
 	protected readonly homeUrl = HOME_URL;
 
-	protected readonly titleId = computed(() => `error-title-${this.code()}`);
+	protected readonly headingId = computed(
+		() => `error-heading-${this.code()}`
+	);
 
 	protected goBack() {
 		const history = this.document.defaultView?.history;

@@ -9,7 +9,7 @@ describe("UiEmptyState", () => {
 		await render(UiEmptyState, {
 			inputs: {
 				icon: "calendar_month",
-				title: "Aquí vas a ver tus meses",
+				heading: "Aquí vas a ver tus meses",
 				hint: "Todavía no hay meses."
 			}
 		});
@@ -28,7 +28,7 @@ describe("UiEmptyState", () => {
 
 	it("leaves the hint out when there is none and hides the icon", async () => {
 		const { container } = await render(UiEmptyState, {
-			inputs: { icon: "inbox", title: "Nada por aquí" }
+			inputs: { icon: "inbox", heading: "Nada por aquí" }
 		});
 
 		expect(container.querySelector("p")).toBeNull();

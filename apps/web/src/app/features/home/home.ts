@@ -23,7 +23,7 @@ import { UiEmptyState, UiEyebrow } from "../../shared/ui";
 		<ui-empty-state
 			class="mt-8 rounded-card border border-line bg-surface"
 			icon="calendar_month"
-			title="Aquí vas a ver tus meses"
+			heading="Aquí vas a ver tus meses"
 			hint="Cuando haya meses registrados, cada uno va a aparecer aquí con sus ingresos, sus gastos y lo que queda."
 		/>
 	`,
