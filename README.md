@@ -7,6 +7,7 @@ App de finanzas personales que reemplaza una planilla Excel de control mensual: 
 ## Stack
 
 - NestJS 11 + TypeORM + PostgreSQL
+- Angular 22 (zoneless, signals) + Tailwind CSS 4 + ng-primitives
 - Rutas versionadas bajo `/v1`
 
 ## Estructura
@@ -15,7 +16,8 @@ Monorepo con npm workspaces. Cada app vive en `apps/` y tiene su propio `package
 
 ```
 apps/
-└── api/    # @arqueo/api: NestJS + TypeORM
+├── api/    # @arqueo/api: NestJS + TypeORM
+└── web/    # @arqueo/web: Angular
 docs/       # arquitectura, reglas de negocio y colección Bruno
 ```
 
@@ -28,8 +30,10 @@ nvm use
 npm install
 npm run db
 cp apps/api/.env.example apps/api/.env
-npm run dev:api
+npm run dev
 ```
+
+`npm run dev` levanta la API y el frontend juntos; el frontend queda en `http://localhost:4200` y manda `/v1` a la API en `http://localhost:3000` por el proxy de `ng serve`. Para levantar solo una, `npm run dev:api` o `npm run dev:web`.
 
 El `.env` local va en `apps/api/.env`, porque los scripts de la API corren con esa carpeta como directorio de trabajo. El `.env.test.local` de los e2e va en `apps/api/.env.test.local`.
 
@@ -40,20 +44,23 @@ defecto y hace fallar la validación al arrancar.
 
 Se corren desde la raíz.
 
-| Script                                 | Qué hace                                     |
-| -------------------------------------- | -------------------------------------------- |
-| `npm run dev:api`                      | Arranca la API en modo watch                 |
-| `npm run build:api`                    | Compila la API a `apps/api/dist`             |
-| `npm run db` / `npm run db:down`       | Levanta y baja PostgreSQL, pgAdmin y Mailpit |
-| `npm run test:api`                     | Tests unitarios                              |
-| `npm run test:e2e:api`                 | Tests e2e contra la base de test             |
-| `npm run lint` / `npm run lint:fix`    | ESLint de todo el monorepo                   |
-| `npm run format`                       | Prettier sobre el código de la API           |
-| `npm run typecheck`                    | `tsc --noEmit` de la API                     |
-| `npm run migration:generate -- <ruta>` | Genera una migración desde las entidades     |
-| `npm run migration:create -- <ruta>`   | Crea una migración vacía                     |
+| Script                                 | Qué hace                                                           |
+| -------------------------------------- | ------------------------------------------------------------------ |
+| `npm run dev`                          | Arranca la API y el frontend en modo watch                         |
+| `npm run dev:api` / `npm run dev:web`  | Arranca solo la API o solo el frontend                             |
+| `npm run build:api`                    | Compila la API a `apps/api/dist`                                   |
+| `npm run build:web`                    | Compila el frontend a `apps/web/dist/arqueo/browser`               |
+| `npm run db` / `npm run db:down`       | Levanta y baja PostgreSQL, pgAdmin y Mailpit                       |
+| `npm run test:api`                     | Tests unitarios de la API                                          |
+| `npm run test:e2e:api`                 | Tests e2e de la API contra la base de test                         |
+| `npm run test:web`                     | Tests del frontend (Vitest)                                        |
+| `npm run lint` / `npm run lint:fix`    | ESLint de todo el monorepo                                         |
+| `npm run format`                       | Prettier sobre el código de la API y del frontend                  |
+| `npm run typecheck`                    | Typecheck de la API (`tsc`) y del frontend (`ngc`, con plantillas) |
+| `npm run migration:generate -- <ruta>` | Genera una migración desde las entidades                           |
+| `npm run migration:create -- <ruta>`   | Crea una migración vacía                                           |
 
-El resto de los scripts de la API (`start:debug`, `test:cov`, `typeorm`…) se corren con `npm run <script> -w apps/api`.
+El resto de los scripts de cada app (`start:debug`, `test:cov`, `typeorm`…) se corren con `npm run <script> -w apps/api` o `-w apps/web`.
 
 ## Migraciones
 
