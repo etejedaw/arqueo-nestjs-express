@@ -1,0 +1,134 @@
+<main
+	class="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-canvas px-5 py-10 sm:px-10"
+>
+	<div
+		aria-hidden="true"
+		class="pointer-events-none absolute -top-40 left-1/2 h-[28rem] w-[28rem] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,var(--color-brand-glow),transparent_65%)] opacity-50 blur-3xl"
+	></div>
+
+	<div class="relative w-full max-w-sm">
+		<div class="mb-8 flex items-center gap-2 text-fg">
+			<span
+				aria-hidden="true"
+				class="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-solid text-white"
+			>
+				<span class="material-icons text-xl">savings</span>
+			</span>
+			<span class="font-display text-xl font-bold tracking-tight"
+				>Arqueo</span
+			>
+		</div>
+
+		<span uiEyebrow tone="brand">Iniciar sesión</span>
+		<h1
+			class="m-0 mt-2 font-display text-3xl leading-tight font-bold tracking-tight sm:text-4xl"
+		>
+			Hola de nuevo
+		</h1>
+		<p class="m-0 mt-2 mb-8 text-sm text-fg-secondary">
+			Entra para revisar tus meses y tus movimientos.
+		</p>
+
+		@if (visibleServerError(); as message) {
+		<ui-alert class="mb-5">{{ message }}</ui-alert>
+		}
+
+		<form
+			novalidate
+			class="flex flex-col gap-5"
+			(submit)="onSubmit($event)"
+		>
+			<div>
+				<label uiFieldLabel for="email">Email</label>
+				<div class="relative">
+					<span
+						aria-hidden="true"
+						class="material-icons pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-lg text-fg-muted"
+						>mail_outline</span
+					>
+					<input
+						#emailInput
+						uiInput
+						id="email"
+						type="email"
+						inputmode="email"
+						autocomplete="email"
+						autocapitalize="none"
+						spellcheck="false"
+						placeholder="tu@correo.cl"
+						class="!pl-10"
+						[formField]="loginForm.email"
+						[attr.aria-invalid]="emailError() ? true : null"
+						[attr.aria-describedby]="emailError() ? 'email-error' : null"
+					/>
+				</div>
+				@if (emailError(); as message) {
+				<ui-field-error id="email-error">{{ message }}</ui-field-error>
+				}
+			</div>
+
+			<div>
+				<label uiFieldLabel for="password">Contraseña</label>
+				<div class="relative">
+					<span
+						aria-hidden="true"
+						class="material-icons pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-lg text-fg-muted"
+						>lock_outline</span
+					>
+					<input
+						#passwordInput
+						uiInput
+						id="password"
+						autocomplete="current-password"
+						placeholder="Tu contraseña"
+						class="!pr-12 !pl-10"
+						[type]="showPassword() ? 'text' : 'password'"
+						[formField]="loginForm.password"
+						[attr.aria-invalid]="passwordError() ? true : null"
+						[attr.aria-describedby]="
+							passwordError() ? 'password-error' : null
+						"
+					/>
+					<button
+						uiIconButton
+						size="lg"
+						type="button"
+						class="absolute top-1/2 right-0.5 -translate-y-1/2"
+						[attr.aria-label]="
+							showPassword()
+								? 'Ocultar contraseña'
+								: 'Mostrar contraseña'
+						"
+						(click)="togglePasswordVisibility()"
+					>
+						<span aria-hidden="true" class="material-icons text-lg"
+							>{{ showPassword() ? "visibility_off" : "visibility"
+							}}</span
+						>
+					</button>
+				</div>
+				@if (passwordError(); as message) {
+				<ui-field-error id="password-error"
+					>{{ message }}</ui-field-error
+				>
+				}
+			</div>
+
+			<button
+				uiButton
+				variant="primary"
+				size="lg"
+				type="submit"
+				class="mt-1 !min-h-[44px]"
+				[block]="true"
+				[attr.aria-busy]="isSubmitting() ? true : null"
+			>
+				@if (isSubmitting()) { Entrando… } @else { Entrar
+				<span aria-hidden="true" class="material-icons text-base"
+					>arrow_forward</span
+				>
+				}
+			</button>
+		</form>
+	</div>
+</main>
