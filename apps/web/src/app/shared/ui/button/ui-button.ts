@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 import { NgpButton } from "ng-primitives/button";
 
-export type UiButtonVariant = "primary" | "secondary" | "ghost";
-export type UiButtonSize = "md" | "lg";
+export type UiButtonVariant =
+	"primary" | "secondary" | "ghost" | "danger" | "danger-ghost";
+export type UiButtonSize = "sm" | "md" | "lg";
 
 @Component({
 	selector: "button[uiButton], a[uiButton]",
