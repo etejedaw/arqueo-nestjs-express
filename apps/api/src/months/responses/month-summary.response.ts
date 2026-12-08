@@ -10,4 +10,6 @@ export class MonthSummaryResponse {
 	@Expose() readonly income: number;
 	@Expose() readonly expenses: number;
 	@Expose() readonly balance: number;
+	@Expose() readonly pendingExpenses: number;
+	@Expose() readonly balancePercentOfIncome: number | null;
 }

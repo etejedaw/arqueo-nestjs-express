@@ -5,4 +5,6 @@ export interface MonthSummary {
 	income: number;
 	expenses: number;
 	balance: number;
+	pendingExpenses: number;
+	balancePercentOfIncome: number | null;
 }

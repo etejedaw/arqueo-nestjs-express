@@ -10,4 +10,7 @@ export class SectionSummaryResponse {
 	@Expose() readonly countsInTotal: boolean;
 	@Expose() readonly total: number;
 	@Expose() readonly myShare: number;
+	@Expose() readonly rowCount: number;
+	@Expose() readonly paidCount: number;
+	@Expose() readonly percentOfIncome: number | null;
 }
