@@ -47,6 +47,7 @@ const ARRIENDO = {
 	sectionId: HOGAR.id,
 	amount: 950_000,
 	myShare: 475_000,
+	paid: false,
 	items: []
 };
 const PAGO = {
@@ -54,6 +55,7 @@ const PAGO = {
 	sectionId: SUELDO.id,
 	amount: 3_278_656,
 	myShare: 3_278_656,
+	paid: true,
 	items: []
 };
 
@@ -212,7 +214,10 @@ describe("MonthsService", () => {
 						type: "income",
 						countsInTotal: true,
 						total: 3_278_656,
-						myShare: 3_278_656
+						myShare: 3_278_656,
+						rowCount: 1,
+						paidCount: 1,
+						percentOfIncome: 100
 					},
 					{
 						id: HOGAR.id,
@@ -221,12 +226,17 @@ describe("MonthsService", () => {
 						type: "expense",
 						countsInTotal: true,
 						total: 950_000,
-						myShare: 475_000
+						myShare: 475_000,
+						rowCount: 1,
+						paidCount: 0,
+						percentOfIncome: 14.5
 					}
 				],
 				income: 3_278_656,
 				expenses: 475_000,
-				balance: 2_803_656
+				balance: 2_803_656,
+				pendingExpenses: 475_000,
+				balancePercentOfIncome: 85.5
 			});
 			expect(periodsService.findOne).toHaveBeenCalledWith(
 				USER_ID,
@@ -291,8 +301,22 @@ describe("MonthsService", () => {
 				sections: [],
 				income: 0,
 				expenses: 0,
-				balance: 0
+				balance: 0,
+				pendingExpenses: 0,
+				balancePercentOfIncome: null
 			});
+		});
+
+		it("throws SummaryOutOfRangeError when the pending expenses leave the safe integers", async () => {
+			transactionsService.findAllByPeriod.mockResolvedValue([
+				{ ...ARRIENDO, amount: 0, myShare: Number.MAX_SAFE_INTEGER },
+				{ ...ARRIENDO, amount: 0, myShare: 1 },
+				{ ...ARRIENDO, amount: 0, myShare: -1, paid: true }
+			]);
+
+			await expect(
+				service.summarize(USER_ID, 2026, 5)
+			).rejects.toBeInstanceOf(SummaryOutOfRangeError);
 		});
 
 		it("throws SummaryOutOfRangeError when a total leaves the safe integers", async () => {

@@ -1082,15 +1082,31 @@ describe("GET /v1/periods/:year/:month/summary", () => {
 			expect(response.status).toBe(200);
 			expect(response.body).toEqual({
 				sections: [
-					summaryOf(sections.sueldo, 3_278_656, 3_278_656),
-					summaryOf(sections.hogar, 1_305_990, 607_995),
-					summaryOf(sections.servicios, 45_990, 45_990),
-					summaryOf(sections.reembolsos, 80_000, 80_000),
-					summaryOf(sections.ahorro, 0, 0)
+					summaryOf(sections.sueldo, 3_278_656, 3_278_656, {
+						rowCount: 1,
+						paidCount: 1,
+						percentOfIncome: 100
+					}),
+					summaryOf(sections.hogar, 1_305_990, 607_995, {
+						rowCount: 3,
+						paidCount: 1,
+						percentOfIncome: 18.5
+					}),
+					summaryOf(sections.servicios, 45_990, 45_990, {
+						rowCount: 1,
+						percentOfIncome: 1.4
+					}),
+					summaryOf(sections.reembolsos, 80_000, 80_000, {
+						rowCount: 1,
+						percentOfIncome: 2.4
+					}),
+					summaryOf(sections.ahorro, 0, 0, { percentOfIncome: 0 })
 				],
 				income: 3_278_656,
 				expenses: 607_995,
-				balance: 2_670_661
+				balance: 2_670_661,
+				pendingExpenses: 507_995,
+				balancePercentOfIncome: 81.5
 			});
 		});
 
@@ -1147,7 +1163,9 @@ describe("GET /v1/periods/:year/:month/summary", () => {
 				sections: [],
 				income: 0,
 				expenses: 0,
-				balance: 0
+				balance: 0,
+				pendingExpenses: 0,
+				balancePercentOfIncome: null
 			});
 		});
 
@@ -1166,7 +1184,9 @@ describe("GET /v1/periods/:year/:month/summary", () => {
 				sections: [summaryOf(income, 0, 0), summaryOf(expense, 0, 0)],
 				income: 0,
 				expenses: 0,
-				balance: 0
+				balance: 0,
+				pendingExpenses: 0,
+				balancePercentOfIncome: null
 			});
 		});
 
@@ -1190,12 +1210,14 @@ describe("GET /v1/periods/:year/:month/summary", () => {
 
 			expect(response.body).toEqual({
 				sections: [
-					summaryOf(income, -40_000, -40_000),
-					summaryOf(expense, 24_996, 12_498)
+					summaryOf(income, -40_000, -40_000, { rowCount: 1 }),
+					summaryOf(expense, 24_996, 12_498, { rowCount: 2 })
 				],
 				income: -40_000,
 				expenses: 12_498,
-				balance: -52_498
+				balance: -52_498,
+				pendingExpenses: 12_498,
+				balancePercentOfIncome: null
 			});
 		});
 
@@ -1213,10 +1235,12 @@ describe("GET /v1/periods/:year/:month/summary", () => {
 			const response = await summarize(authorization, 2026, 9);
 
 			expect(response.body).toEqual({
-				sections: [summaryOf(section, 10_000, 10_000)],
+				sections: [summaryOf(section, 10_000, 10_000, { rowCount: 1 })],
 				income: 0,
 				expenses: 10_000,
-				balance: -10_000
+				balance: -10_000,
+				pendingExpenses: 10_000,
+				balancePercentOfIncome: null
 			});
 		});
 
@@ -1232,10 +1256,12 @@ describe("GET /v1/periods/:year/:month/summary", () => {
 
 			expect(response.status).toBe(200);
 			expect(response.body).toEqual({
-				sections: [summaryOf(section, 1_000, 1_000)],
+				sections: [summaryOf(section, 1_000, 1_000, { rowCount: 1 })],
 				income: 0,
 				expenses: 1_000,
-				balance: -1_000
+				balance: -1_000,
+				pendingExpenses: 1_000,
+				balancePercentOfIncome: null
 			});
 		});
 
@@ -1261,6 +1287,250 @@ describe("GET /v1/periods/:year/:month/summary", () => {
 		});
 	});
 
+	describe("row counts and percent of the income", () => {
+		it("counts rows and paid rows, with a row with items counted once", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const section = await createSection(period.id);
+			const withItems = await createTransaction(section.id, {
+				amount: 30_000,
+				paid: true,
+				paidAt: new Date("2026-09-05T15:00:00Z")
+			});
+			await createTransactionItem(withItems.id, { amount: 10_000 });
+			await createTransactionItem(withItems.id, { amount: 20_000 });
+			await createTransaction(section.id, { amount: 5_000 });
+			await createTransaction(section.id, { amount: 7_000 });
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.status).toBe(200);
+			expect((response.body as SummaryBody).sections[0]).toMatchObject({
+				rowCount: 3,
+				paidCount: 1
+			});
+		});
+
+		it("counts the rows of its own month only", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const nextPeriod = await createPeriod(user.id, 2026, 10);
+			const section = await createSection(period.id, { code: "hogar" });
+			const nextSection = await createSection(nextPeriod.id, {
+				code: "hogar"
+			});
+			await createTransaction(section.id);
+			await createTransaction(nextSection.id);
+			await createTransaction(nextSection.id);
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect((response.body as SummaryBody).sections[0]).toMatchObject({
+				rowCount: 1,
+				paidCount: 0
+			});
+		});
+
+		it.each([
+			["below the half", 729, 18.2],
+			["exactly at the half", 730, 18.3],
+			["above the half", 731, 18.3]
+		])("rounds a share %s to one decimal", async (_, amount, expected) => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const income = await createSection(period.id, {
+				type: "income",
+				sortOrder: 0
+			});
+			const expense = await createSection(period.id, {
+				sortOrder: 1,
+				countsInTotal: false
+			});
+			await createTransaction(income.id, { amount: 4_000 });
+			await createTransaction(expense.id, { amount });
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(
+				(response.body as SummaryBody).sections[1].percentOfIncome
+			).toBe(expected);
+		});
+
+		it.each([
+			["below the half", -729, -18.2],
+			["exactly at the half", -730, -18.3],
+			["above the half", -731, -18.3]
+		])(
+			"rounds a negative share %s away from zero",
+			async (_, amount, expected) => {
+				const { user, authorization } = await createUserWithSession();
+				const period = await createPeriod(user.id, 2026, 9);
+				const income = await createSection(period.id, {
+					type: "income",
+					sortOrder: 0
+				});
+				const expense = await createSection(period.id, {
+					sortOrder: 1,
+					countsInTotal: false
+				});
+				await createTransaction(income.id, { amount: 4_000 });
+				await createTransaction(expense.id, { amount });
+
+				const response = await summarize(authorization, 2026, 9);
+
+				expect(
+					(response.body as SummaryBody).sections[1].percentOfIncome
+				).toBe(expected);
+			}
+		);
+
+		it("answers the percent of the sections that do not count in the total and of the balance", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const income = await createSection(period.id, {
+				type: "income",
+				sortOrder: 0
+			});
+			const refunds = await createSection(period.id, {
+				type: "income",
+				sortOrder: 1,
+				countsInTotal: false
+			});
+			const expense = await createSection(period.id, { sortOrder: 2 });
+			await createTransaction(income.id, { amount: 4_000 });
+			await createTransaction(refunds.id, { amount: 1_000 });
+			await createTransaction(expense.id, { amount: 4_730 });
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.body).toEqual({
+				sections: [
+					summaryOf(income, 4_000, 4_000, {
+						rowCount: 1,
+						percentOfIncome: 100
+					}),
+					summaryOf(refunds, 1_000, 1_000, {
+						rowCount: 1,
+						percentOfIncome: 25
+					}),
+					summaryOf(expense, 4_730, 4_730, {
+						rowCount: 1,
+						percentOfIncome: 118.3
+					})
+				],
+				income: 4_000,
+				expenses: 4_730,
+				balance: -730,
+				pendingExpenses: 4_730,
+				balancePercentOfIncome: -18.3
+			});
+		});
+
+		it.each([
+			["zero", 0],
+			["negative", -500]
+		])(
+			"answers null for every percent when the income is %s",
+			async (_, amount) => {
+				const { user, authorization } = await createUserWithSession();
+				const period = await createPeriod(user.id, 2026, 9);
+				const income = await createSection(period.id, {
+					type: "income",
+					sortOrder: 0
+				});
+				const expense = await createSection(period.id, {
+					sortOrder: 1
+				});
+				await createTransaction(income.id, { amount });
+				await createTransaction(expense.id, { amount: 1_000 });
+
+				const response = await summarize(authorization, 2026, 9);
+
+				expect(response.status).toBe(200);
+				const body = response.body as SummaryBody;
+				expect(body.income).toBe(amount);
+				expect(
+					body.sections.map(({ percentOfIncome }) => percentOfIncome)
+				).toEqual([null, null]);
+				expect(body.balancePercentOfIncome).toBeNull();
+			}
+		);
+	});
+
+	describe("pending expenses", () => {
+		it("adds my share of the unpaid rows of the expense sections that count in the total", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const income = await createSection(period.id, {
+				type: "income",
+				sortOrder: 0
+			});
+			const outOfTotal = await createSection(period.id, {
+				sortOrder: 1,
+				countsInTotal: false
+			});
+			const home = await createSection(period.id, {
+				sortOrder: 2,
+				shareType: "percent",
+				shareValue: 50
+			});
+			await createTransaction(income.id, { amount: 1_000_000 });
+			await createTransaction(outOfTotal.id, { amount: 9_000 });
+			await createTransaction(home.id, {
+				amount: 300_000,
+				paid: true,
+				paidAt: new Date("2026-09-05T15:00:00Z")
+			});
+			await createTransaction(home.id, { amount: 200_000 });
+			await createTransaction(home.id, { amount: 50_001 });
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.status).toBe(200);
+			expect(response.body).toMatchObject({
+				expenses: 275_001,
+				pendingExpenses: 125_001
+			});
+		});
+
+		it("is zero when every expense row is paid", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const section = await createSection(period.id);
+			await createTransaction(section.id, {
+				amount: 1_000,
+				paid: true,
+				paidAt: new Date("2026-09-05T15:00:00Z")
+			});
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.body).toMatchObject({
+				expenses: 1_000,
+				pendingExpenses: 0
+			});
+		});
+
+		it("takes the share of the items of a row with items", async () => {
+			const { user, authorization } = await createUserWithSession();
+			const period = await createPeriod(user.id, 2026, 9);
+			const section = await createSection(period.id);
+			const row = await createTransaction(section.id, { amount: 55_990 });
+			await createTransactionItem(row.id, {
+				amount: 45_990,
+				shareType: "percent",
+				shareValue: 50
+			});
+			await createTransactionItem(row.id, { amount: 10_000 });
+
+			const response = await summarize(authorization, 2026, 9);
+
+			expect(response.body).toMatchObject({
+				pendingExpenses: 32_995
+			});
+		});
+	});
+
 	describe("range", () => {
 		it("answers a section whose total is exactly the largest safe integer", async () => {
 			const { user, authorization } = await createUserWithSession();
@@ -1281,12 +1551,15 @@ describe("GET /v1/periods/:year/:month/summary", () => {
 					summaryOf(
 						section,
 						Number.MAX_SAFE_INTEGER,
-						Number.MAX_SAFE_INTEGER
+						Number.MAX_SAFE_INTEGER,
+						{ rowCount: 2 }
 					)
 				],
 				income: 0,
 				expenses: 0,
-				balance: 0
+				balance: 0,
+				pendingExpenses: 0,
+				balancePercentOfIncome: null
 			});
 		});
 
@@ -1312,6 +1585,31 @@ describe("GET /v1/periods/:year/:month/summary", () => {
 				expect((response.body as { message: string }).message).toBe(
 					"A total in the month summary is out of the allowed range"
 				);
+			}
+		);
+
+		it.each([
+			["above", 1],
+			["below", -1]
+		])(
+			"answers 422 SUMMARY_OUT_OF_RANGE for pending expenses past the limit %s zero when the expenses are within it",
+			async (_, sign) => {
+				const { user, authorization } = await createUserWithSession();
+				const period = await createPeriod(user.id, 2026, 9);
+				const section = await createSection(period.id);
+				await createTransaction(section.id, {
+					amount: sign * Number.MAX_SAFE_INTEGER
+				});
+				await createTransaction(section.id, { amount: sign });
+				await createTransaction(section.id, {
+					amount: -sign,
+					paid: true,
+					paidAt: new Date("2026-09-05T15:00:00Z")
+				});
+
+				const response = await summarize(authorization, 2026, 9);
+
+				expectError(response, 422, "SUMMARY_OUT_OF_RANGE");
 			}
 		);
 
@@ -1455,7 +1753,9 @@ describe("GET /v1/periods/:year/:month/summary", () => {
 				sections: [],
 				income: 0,
 				expenses: 0,
-				balance: 0
+				balance: 0,
+				pendingExpenses: 0,
+				balancePercentOfIncome: null
 			});
 		});
 	});
@@ -2099,13 +2399,23 @@ describe("POST /v1/periods carrying the series in parallel", () => {
 	});
 });
 
-const SUMMARY_KEYS = ["balance", "expenses", "income", "sections"];
+const SUMMARY_KEYS = [
+	"balance",
+	"balancePercentOfIncome",
+	"expenses",
+	"income",
+	"pendingExpenses",
+	"sections"
+];
 const SECTION_SUMMARY_KEYS = [
 	"code",
 	"countsInTotal",
 	"id",
 	"myShare",
 	"name",
+	"paidCount",
+	"percentOfIncome",
+	"rowCount",
 	"total",
 	"type"
 ];
@@ -2126,6 +2436,9 @@ interface SectionSummaryBody {
 	countsInTotal: boolean;
 	total: number;
 	myShare: number;
+	rowCount: number;
+	paidCount: number;
+	percentOfIncome: number | null;
 }
 
 interface SummaryBody {
@@ -2133,6 +2446,8 @@ interface SummaryBody {
 	income: number;
 	expenses: number;
 	balance: number;
+	pendingExpenses: number;
+	balancePercentOfIncome: number | null;
 }
 
 interface ListedSection {
@@ -2147,6 +2462,7 @@ interface ListedRow {
 	sectionId: string;
 	amount: number;
 	myShare: number;
+	paid: boolean;
 }
 
 interface SpreadsheetSections {
@@ -2192,7 +2508,8 @@ function moveRow(authorization: string, rowId: string, sectionId: string) {
 function summaryOf(
 	section: Section,
 	total: number,
-	myShare: number
+	myShare: number,
+	extra: Partial<SectionSummaryBody> = {}
 ): SectionSummaryBody {
 	return {
 		id: section.id,
@@ -2201,7 +2518,11 @@ function summaryOf(
 		type: section.type,
 		countsInTotal: section.countsInTotal,
 		total,
-		myShare
+		myShare,
+		rowCount: 0,
+		paidCount: 0,
+		percentOfIncome: null,
+		...extra
 	};
 }
 
@@ -2220,7 +2541,10 @@ function overlapOf(masks: number[]): number {
 	return overlap;
 }
 
-function countedShare(sections: SectionSummaryBody[], type: string): number {
+function countedShare(
+	sections: { type: string; countsInTotal: boolean; myShare: number }[],
+	type: string
+): number {
 	return sections
 		.filter(section => section.type === type && section.countsInTotal)
 		.reduce((sum, { myShare }) => sum + myShare, 0);
@@ -2231,6 +2555,13 @@ function expectSelfConsistentSummary(summary: SummaryBody): void {
 	expect(summary.income).toBe(countedShare(summary.sections, "income"));
 	expect(summary.expenses).toBe(countedShare(summary.sections, "expense"));
 	expect(summary.balance).toBe(summary.income - summary.expenses);
+	expect(summary.balancePercentOfIncome).toBe(
+		percentOfIncome(summary.balance, summary.income)
+	);
+	for (const section of summary.sections)
+		expect(section.percentOfIncome).toBe(
+			percentOfIncome(section.myShare, summary.income)
+		);
 }
 
 async function expectedSummary(
@@ -2245,7 +2576,7 @@ async function expectedSummary(
 		.get(`${PERIODS_PATH}/${year}/${month}/transactions`)
 		.set("Authorization", authorization);
 	const rows = rowsResponse.body as ListedRow[];
-	const sections = (sectionsResponse.body as ListedSection[]).map(
+	const totals = (sectionsResponse.body as ListedSection[]).map(
 		({ id, code, name, type, countsInTotal }) => {
 			const own = rows.filter(row => row.sectionId === id);
 			return {
@@ -2255,14 +2586,44 @@ async function expectedSummary(
 				type,
 				countsInTotal,
 				total: own.reduce((sum, { amount }) => sum + amount, 0),
-				myShare: own.reduce((sum, { myShare }) => sum + myShare, 0)
+				myShare: own.reduce((sum, { myShare }) => sum + myShare, 0),
+				rowCount: own.length,
+				paidCount: own.filter(({ paid }) => paid).length
 			};
 		}
 	);
-	const income = countedShare(sections, "income");
-	const expenses = countedShare(sections, "expense");
+	const income = countedShare(totals, "income");
+	const expenses = countedShare(totals, "expense");
+	const balance = income - expenses;
+	const countedExpenseIds = totals
+		.filter(
+			({ type, countsInTotal }) => type === "expense" && countsInTotal
+		)
+		.map(({ id }) => id);
+	const pendingExpenses = rows
+		.filter(row => !row.paid && countedExpenseIds.includes(row.sectionId))
+		.reduce((sum, { myShare }) => sum + myShare, 0);
 
-	return { sections, income, expenses, balance: income - expenses };
+	return {
+		sections: totals.map(section => ({
+			...section,
+			percentOfIncome: percentOfIncome(section.myShare, income)
+		})),
+		income,
+		expenses,
+		balance,
+		pendingExpenses,
+		balancePercentOfIncome: percentOfIncome(balance, income)
+	};
+}
+
+function percentOfIncome(value: number, income: number): number | null {
+	if (income <= 0) return null;
+
+	return (
+		(Math.sign(value) * Math.round((Math.abs(value) * 1000) / income)) /
+			10 || 0
+	);
 }
 
 async function seedSpreadsheetMonth(
@@ -2302,13 +2663,19 @@ async function seedSpreadsheetMonth(
 		type: "expense",
 		sortOrder: 4
 	});
-	await createTransaction(sueldo.id, { amount: 3_278_656 });
+	await createTransaction(sueldo.id, {
+		amount: 3_278_656,
+		paid: true,
+		paidAt: new Date("2026-09-05T15:00:00Z")
+	});
 	await createTransaction(hogar.id, { amount: 950_000 });
 	await createTransaction(hogar.id, {
 		description: "Supermercado",
 		amount: 300_000,
 		shareType: "fixed",
-		shareValue: 100_000
+		shareValue: 100_000,
+		paid: true,
+		paidAt: new Date("2026-09-06T15:00:00Z")
 	});
 	const withItems = await createTransaction(hogar.id, {
 		description: "Feria",
