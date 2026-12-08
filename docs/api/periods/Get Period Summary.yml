@@ -18,7 +18,7 @@ settings:
 docs: |-
   # Get Period Summary
 
-  Devuelve el resumen de un mes: el total y la parte propia de cada sección, los ingresos, los egresos y el balance. Los totales se calculan al consultar, no se guardan.
+  Devuelve el resumen de un mes: el total, la parte propia, el conteo de filas y el porcentaje sobre los ingresos de cada sección, más los ingresos, los egresos, el balance, lo que falta por pagar y el balance como porcentaje de los ingresos. Todo se calcula al consultar, no se guarda.
 
   **Auth:** Bearer token
 
@@ -41,12 +41,17 @@ docs: |-
         "type": "expense",
         "countsInTotal": true,
         "total": 950000,
-        "myShare": 475000
+        "myShare": 475000,
+        "rowCount": 4,
+        "paidCount": 2,
+        "percentOfIncome": 14.5
       }
     ],
     "income": 3278656,
     "expenses": 2726867,
-    "balance": 551789
+    "balance": 551789,
+    "pendingExpenses": 913700,
+    "balancePercentOfIncome": 16.8
   }
   ```
 
@@ -54,6 +59,12 @@ docs: |-
   - `income` — suma de `myShare` de las secciones de ingreso que cuentan en el total (`countsInTotal`).
   - `expenses` — suma de `myShare` de las secciones de egreso que cuentan en el total.
   - `balance` — `income - expenses`.
+  - `rowCount` — filas de la sección en el mes. Cuenta filas, no ítems: una fila con ítems cuenta una vez.
+  - `paidCount` — filas de la sección con `paid = true`.
+  - `percentOfIncome` — `myShare` de la sección sobre `income`, en %, con un decimal. Se calcula para todas las secciones, también las de ingreso y las que no cuentan en el total. Vale `null` cuando `income` es 0 o negativo.
+  - `pendingExpenses` — suma de `myShare` de las filas sin pagar (`paid = false`) de las secciones de egreso que cuentan en el total. Es la parte del egreso que todavía falta por pagar.
+  - `balancePercentOfIncome` — `balance` sobre `income`, en %, con un decimal. Vale `null` cuando `income` es 0 o negativo.
+  - Redondeo de los porcentajes: `valor * 100 / income` a un decimal, con la mitad hacia afuera del cero (18,25 pasa a 18,3 y −18,25 a −18,3).
 
   ## Errors
   - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, el usuario del token fue desactivado o borrado, o el token se emitió antes del último cambio de contraseña del usuario. Todos los casos responden igual.
@@ -61,5 +72,5 @@ docs: |-
   - `400 BAD_REQUEST` — `year` o `month` no son enteros escritos en decimal (`abc`, `9.5`, `0x9` o `9e0`).
   - `400 INVALID_PERIOD` — `year` o `month` están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
   - `404 PERIOD_NOT_FOUND` — no existe el mes (mensaje `The month does not exist`), o es de otro usuario.
-  - `422 SUMMARY_OUT_OF_RANGE` — alguno de los números de la respuesta pasa de ±`Number.MAX_SAFE_INTEGER`. Mensaje: `A total in the month summary is out of the allowed range`.
+  - `422 SUMMARY_OUT_OF_RANGE` — alguno de los montos de la respuesta (los totales y la parte propia de cada sección, `income`, `expenses`, `balance` o `pendingExpenses`) pasa de ±`Number.MAX_SAFE_INTEGER`. Mensaje: `A total in the month summary is out of the allowed range`.
   - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.
