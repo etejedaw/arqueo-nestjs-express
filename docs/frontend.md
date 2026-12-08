@@ -25,6 +25,17 @@ src/
 
 - **Sin carpetas globales por tipo.** Fuera de `core/` y `shared/`, todo vive dentro de su feature: componentes, service y tipos propios. Así una feature se lee, se mueve o se borra sin buscar piezas sueltas por el árbol.
 - **Las carpetas de `shared/` aparecen cuando algo las usa.** Hoy solo existe `shared/ui/`; `shared/components/`, `shared/utils/` o `shared/directives/` se crean con su primera pieza compartida, no antes.
+- **Una feature es su service y una carpeta por componente.** El service de la feature (HTTP) va en la raíz de `features/<feature>/` y cada componente en su carpeta, con su `.ts` y su `.html` si la plantilla no es inline; los hijos de una página van en `components/` y las demás páginas de la feature, en su propia carpeta junto al service. Así cada pieza reúne sus archivos y el service no queda enterrado entre componentes.
+
+```
+features/<feature>/
+├── <feature>.ts             # service de la feature (HTTP)
+├── <feature>-page/
+│   ├── <feature>-page.ts
+│   ├── <feature>-page.html
+│   └── components/          # hijos de la página, uno por carpeta
+└── <feature>-form/
+```
 
 ## Convenciones Angular
 
@@ -49,7 +60,7 @@ src/
 - **Dependencias en una sola dirección.** `core/` y `shared/` nunca importan de `features/`, y dos features nunca se importan entre sí: lo que ambas necesitan sube a `core/services/` (con su `.model.ts` al lado) o a `shared/`. Es la misma regla de los módulos de la API: una feature se puede borrar sin romper otra.
 - **El frontend no calcula derivados.** Si un diseño necesita un dato que el endpoint no envía (un total, un saldo), se amplía la API con un cambio aditivo; el frontend no lo arma con llamadas extra ni con aritmética propia. Las reglas del negocio viven en la API y en [`business-rules.md`](business-rules.md), no duplicadas en la vista.
 - **Lógica compartida en funciones `injectX()`**, dentro de la feature dueña o en `shared/utils/` si la usan varias. No se copia de página en página.
-- **Un componente compartido es el único dueño de lo que encapsula.** Botones, inputs, avisos, estados vacíos y toasts se usan desde `shared/ui/` en vez de armarlos a mano; si falta una variante, se agrega a la pieza.
+- **Un componente compartido es el único dueño de lo que encapsula.** Botones, inputs, avisos, estados vacíos y toasts se usan desde `shared/ui/` en vez de armarlos a mano; si falta una variante, se agrega a la pieza. Lo mismo vale para el diálogo: `UiDialog`, abierto con `DialogService`, es el único diálogo de la app, sin `ngpDialog` ni overlays propios, así foco, escape, fondo y animación se arreglan en un solo lugar.
 - **`shared/ui/` solo trae piezas que algo usa.** Se portan o se crean cuando una pantalla las necesita, con su spec; una pieza sin uso es código que nadie prueba en contexto.
 
 ## Sesión y autenticación
@@ -108,6 +119,12 @@ Los `<pantalla>.interaction.spec.ts` simulan a un usuario en una pantalla entera
 - **Render:** si el recorrido cruza pantallas (login y redirección), se renderiza un host con `<router-outlet />` y rutas reales. La ruta inicial con query params se pasa como `initialRoute: router => router.parseUrl(url)`, porque el string que acepta Testing Library no decodifica los valores (`%2F403` llegaría literal).
 - **Consultas por rol y nombre accesible** (`getByRole("button", { name: "Entrar" })`, `getByLabelText("Contraseña")`), que es como encuentra los controles quien usa un lector de pantalla.
 - **Aserciones sobre la API:** además de lo visible, cada recorrido comprueba lo que llegó al servidor simulado (el body del login), guardado en arreglos que se vacían en `beforeEach`.
+- **API simulada con estado:** `provideHttpClient()` + `provideHttpClientTesting()` y una función `answer(req)` que responde cada petición como la API (lista, filtra, aplica `POST`, `PATCH` y `DELETE` sobre un arreglo local) y lanza `Unexpected request` para cualquier URL que no conozca. `answerPending()` responde en rondas todo lo pendiente (`httpTesting.match(() => true)`), porque una respuesta dispara otras peticiones, y `untilVisible(assertion)` envuelve `waitFor` y responde lo pendiente en cada intento. `afterEach` responde lo que quede y llama a `httpTesting.verify()`.
+- **Diálogos:** `DialogService` los monta en `document.body`; se buscan con `screen.findByRole("dialog", { name })` y, al cerrarse, desaparecen del DOM.
+- **Popovers y menús:** el contenido de un overlay de ng-primitives se renderiza de forma reactiva, así que los atributos que ponen sus primitivos (`aria-multiselectable`, `aria-activedescendant`) aparecen un ciclo después de abrirlo. Tras abrirlo, `await fixture.whenStable()` antes de leerlos o de navegar con el teclado.
+- **Controles repetidos:** jsdom no aplica Tailwind y renderiza a la vez la versión de escritorio y la de mobile, así que un control puede aparecer dos veces. Se acota al contenedor con `within(...)` (también cuando el mismo control se repite por fila) en vez de tomar el primero a ciegas.
+- **APIs que jsdom no trae** (`matchMedia`, `IntersectionObserver`) se stubean igual que `ResizeObserver`, con `vi.stubGlobal` y `vi.unstubAllGlobals()`.
+- **Fechas:** para elegir una fecha como un usuario se usan los helpers de test del date picker (`pickCalendarDate`), que llegan a otro mes con la vista de mes y año. Un mensaje de error de campo se busca con `selector: "ui-field-error span"`, porque el texto va en un `span` junto al ícono.
 - **Toasts:** se monta `UiToastContainer` y se registra el fixture como componente raíz con `TestBed.inject(ApplicationRef).components.push(fixture.componentRef)`, porque `NgpToastManager` busca el `ViewContainerRef` en `applicationRef.components[0]`.
 
 ## Nombres
@@ -167,14 +184,25 @@ Los `<pantalla>.interaction.spec.ts` simulan a un usuario en una pantalla entera
 | `.tap-area`       | Amplía el área táctil a 44px con un `::after` invisible, sin cambiar el tamaño visual                             |
 
 - **El design system (`styles/ui.css`) ya da 44px** bajo 768px o con puntero táctil a botones y botones de ícono, y el input mide 44px en todos los anchos. Los elementos propios usan `tap:` o `.tap-area`.
+- **No se pone `isolate` en `<main>`**: crea un contexto de apilamiento que rompe el de las hojas inferiores (`UiBottomSheet`), que quedarían atrapadas bajo el contenido de la página.
 - **`styles/ui.css` no está en una capa de cascada**, así que sus reglas ganan a las utilidades de Tailwind: para cambiar tamaño, borde o fondo de un `uiButton` o un `uiInput` hace falta `!` (`!pl-10`).
 
 ### Patrones de composición
 
 - **Eyebrow + título:** un eyebrow en mayúsculas con color de marca y debajo el título en `font-display font-bold tracking-tight`. El eyebrow es la directiva `uiEyebrow` con su tono, nunca clases escritas a mano, y las etiquetas de formulario usan `uiFieldLabel`.
 - **Estados completos:** el esqueleto tiene la forma real del contenido (nunca "Cargando..."). El vacío lleva ícono, título y texto, y una acción solo si existe de verdad: un botón que no lleva a ningún lado es peor que ninguno. El error explica qué pasó y ofrece una salida.
+- **Hero o barra: el lugar de un control lo decide si cambia datos o solo la vista.** En las acciones del hero van las que crean o cambian datos: como máximo una primaria y una secundaria, y el resto en un menú de acciones `⋯` (`UiActionMenu`). En la barra va lo que solo cambia cómo se ve la lista (periodo, filtros, orden, modo de vista), siempre en el mismo orden. Un control queda en la misma zona en escritorio y en mobile; en mobile se adapta (fila completa, hoja inferior), no se muda.
+- **Barra de herramientas fija:** `sticky top-0` dentro de `main`, que ya empieza bajo la topbar porque el scroll vive en `main`, con fondo `canvas` translúcido y `backdrop-blur`. Si el scroll se mudara a la ventana, se pega con `top-[var(--topbar-height)]`.
 - **Navegación con enlaces reales** (`routerLink`), no botones con `router.navigate`. Los botones quedan para acciones; así el clic con la rueda, "abrir en otra pestaña" y el lector de pantalla funcionan como el usuario espera.
-- **Fechas con el date picker del design system** cuando exista, nunca con `<input type="date">`: el nativo muestra el formato y el calendario del sistema y no sigue el tema.
+- **Fechas con el date picker del design system** (`UiDatePicker`), nunca con `<input type="date">`: el nativo muestra el formato y el calendario del sistema y no sigue el tema.
+
+### Fechas
+
+- **Los límites se llaman `minDate` y `maxDate`**, porque Angular no deja enlazar `min` y `max` junto a `[formField]` (NG8022). Un par desde y hasta pasa cada extremo como límite del otro, así nunca queda el desde después del hasta.
+- **Saltar de mes y año:** el título del calendario es un botón que cambia los días por `UiMonthYearGrid` dentro del mismo panel (`UiCalendarPanel`), sin otro popover ni otra hoja. Elegir un año deja la vista abierta y elegir un mes vuelve a los días; en esa vista las flechas avanzan por año. Navegar solo mueve el día enfocado: no cambia el valor. La misma cuadrícula sirve a cualquier otro selector de mes, no se arma otra.
+- **El calendario tiene alto fijo:** los días siempre ocupan 6 semanas y el cuerpo del panel mide lo mismo en las dos vistas. Ese alto se define una sola vez, en el `host` de `ui-calendar-panel`, a partir de `--calendar-day-size`; lo que se agregue al panel se adapta a él, y solo la lista de años hace scroll. Así abrir la vista de mes y año no hace saltar el popover ni la hoja.
+- **Foco al cambiar de vista:** abrir la vista enfoca el mes mostrado, elegir un mes enfoca el día y cerrar con el título deja el foco en el título. Las flechas de año usan `disabled="soft"` en el límite para no perder el foco al deshabilitarse.
+- **La etiqueta del date picker va afuera**, con `<label uiFieldLabel [for]>` apuntando a su `triggerId`, sin `uiFormField` ni `uiLabel`, que reescriben el `for` hacia un control de ng-primitives.
 
 ### Formularios
 
@@ -190,6 +218,10 @@ Los `<pantalla>.interaction.spec.ts` simulan a un usuario en una pantalla entera
 - **Mobile primero:** toda acción se puede hacer con el dedo y nada depende solo del hover. Mostrar u ocultar se decide por **tamaño de pantalla y puntero a la vez** (`max-sm:` y `pointer-coarse:`), nunca solo por puntero: un navegador angosto con mouse tiene que funcionar igual que un celular.
 - **En mobile se adapta el formato de la vista, no se reemplaza** por otro. Si el diseño de escritorio ya funciona, se conserva y solo se adapta mobile.
 - **Un 404 de algo que ya no existe se trata como "no existe":** un recurso borrado en otra pestaña o ajeno (la API responde `404` en vez de `403`) quita la fila o muestra el estado vacío. Un `5xx` o un fallo de red muestran un estado de error con reintento, nunca el vacío ni "no encontrado".
+- **Las opciones de un menú aparecen debajo del disparador o en la hoja, nunca sobre el contenido**, para no tapar lo que el usuario está mirando ni el propio disparador.
+- **En filas y tarjetas, escritorio muestra íconos** (32px, 44px con `tap:`) **y mobile un menú `⋯` solo con ícono** (`UiActionMenu`) **que abre una hoja con las acciones con texto.** Los íconos sueltos son demasiado chicos para el dedo y no caben varios en una tarjeta angosta.
+- **Acciones destructivas:** las irreversibles piden confirmación con un diálogo de tono `danger`, nunca con una confirmación en línea, que se pulsa sin leer y no se anuncia como diálogo.
+- **Doble envío en toggles por fila:** un interruptor o chip por fila que envía al cambiar usa un helper `injectX()` que guarda las claves en vuelo e ignora un segundo cambio de la misma fila hasta que responde la primera petición. El flag de envío del formulario no sirve aquí, porque hay una petición por fila.
 - **Respuestas desordenadas:** una carga que depende de un parámetro (ruta, mes, filtro) cancela la anterior (`rxResource`, `switchMap` o una `Subscription` que se cancela al recargar), para que una respuesta lenta del valor viejo no pise la del nuevo. Toda suscripción manual lleva `takeUntilDestroyed`.
 - **Las páginas de error (`/403` y la ruta comodín para 404) viven dentro del shell autenticado.** Un invitado que pide una ruta inexistente pasa primero por el login y después ve el 404, en vez de un 404 sin contexto que no le dice que necesita entrar.
 
