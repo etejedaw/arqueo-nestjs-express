@@ -16,6 +16,14 @@
 	vertical-align: middle;
 }
 
+@utility ui-backdrop {
+	background-color: var(--color-scrim);
+	backdrop-filter: blur(3px);
+	@media (prefers-reduced-motion: no-preference) {
+		animation: uiSheetFade 200ms ease-out;
+	}
+}
+
 @theme {
 	--font-sans:
 		"Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
@@ -52,6 +60,8 @@
 	--color-line: rgba(148, 163, 184, 0.14);
 	--color-line-hover: rgba(148, 163, 184, 0.28);
 
+	--color-scrim: rgba(3, 6, 10, 0.72);
+
 	--radius-card: 0.625rem;
 
 	--text-micro: 0.5625rem;
@@ -63,6 +73,9 @@
 	--shadow-popover: 0 24px 48px -16px rgba(0, 0, 0, 0.75);
 	--shadow-card: 0 18px 40px -20px rgba(0, 0, 0, 0.9);
 	--shadow-dialog: 0 24px 70px -16px rgba(0, 0, 0, 0.75);
+	--shadow-sheet: 0 -24px 60px -20px rgba(0, 0, 0, 0.8);
+	--shadow-fab: 0 12px 28px -8px rgba(0, 0, 0, 0.7);
+	--shadow-tone-icon: 0 8px 24px -10px currentColor;
 	--shadow-toast: 0 8px 24px -8px rgba(0, 0, 0, 0.5);
 	--shadow-ring-brand: 0 0 0 3px var(--color-brand-subtle);
 }
@@ -183,5 +196,55 @@ h6 {
 		content: "";
 		position: absolute;
 		inset: min(0px, calc(50% - 22px));
+	}
+}
+
+@keyframes skeletonPulse {
+	0%,
+	100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.5;
+	}
+}
+
+@keyframes uiSheetUp {
+	from {
+		transform: translateY(100%);
+	}
+	to {
+		transform: translateY(0);
+	}
+}
+
+@keyframes uiSheetFade {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes uiDialogIn {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.97);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+@keyframes uiFadeUp {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
 	}
 }

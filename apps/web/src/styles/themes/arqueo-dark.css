@@ -26,4 +26,6 @@
 
 	--color-line: rgba(148, 163, 184, 0.14);
 	--color-line-hover: rgba(148, 163, 184, 0.28);
+
+	--color-scrim: rgba(3, 6, 10, 0.72);
 }
