@@ -1,0 +1,90 @@
+<button
+	#trigger
+	uiIconButton
+	type="button"
+	[ngpMenuTrigger]="menu"
+	[ngpMenuTriggerDisabled]="isMobile()"
+	ngpMenuTriggerPlacement="bottom-end"
+	[ngpMenuTriggerOffset]="6"
+	[attr.aria-haspopup]="isMobile() ? 'dialog' : 'menu'"
+	[attr.aria-label]="label()"
+	(click)="openSheet()"
+>
+	<span aria-hidden="true" class="material-icons text-xl">{{ icon() }}</span>
+</button>
+
+<ng-template #menu>
+	<div
+		ngpMenu
+		[attr.aria-label]="heading()"
+		class="fixed z-[1010] min-w-[13rem] max-w-[20rem] p-1.5 bg-sidebar border border-line rounded-card shadow-popover outline-none data-[enter]:animate-[uiFadeUp_140ms_ease-out]"
+	>
+		<p uiEyebrow class="m-0 px-2.5 pt-1.5 pb-2">{{ heading() }}</p>
+		@for (item of items(); track item.id) { @if (item.separated) {
+		<div class="my-1.5 h-px bg-line" role="separator"></div>
+		}
+		<button
+			ngpMenuItem
+			type="button"
+			[class]="menuItemClass"
+			[class.!text-danger]="item.tone === 'danger'"
+			[ngpMenuItemDisabled]="!!item.disabled"
+			[attr.aria-label]="item.label"
+			[attr.aria-description]="item.hint ?? null"
+			(click)="select(item)"
+		>
+			<ng-container
+				*ngTemplateOutlet="menuRow; context: { $implicit: item, sheet: false }"
+			/>
+		</button>
+		}
+	</div>
+</ng-template>
+
+<ng-template #menuRow let-item let-sheet="sheet">
+	<span
+		aria-hidden="true"
+		class="material-icons shrink-0"
+		[class.text-base]="!sheet"
+		[class.text-2xl]="sheet"
+		[class.text-fg-muted]="item.tone !== 'danger'"
+		>{{ item.icon }}</span
+	>
+	<span class="flex-1 min-w-0">
+		<span class="block truncate">{{ item.label }}</span>
+		@if (item.hint) {
+		<span class="block text-xs font-normal text-fg-muted"
+			>{{ item.hint }}</span
+		>
+		}
+	</span>
+</ng-template>
+
+@if (sheetOpen()) {
+<ui-bottom-sheet [heading]="heading()" (closed)="closeSheet()">
+	<ul class="list-none m-0 p-0 flex flex-col gap-1">
+		@for (item of items(); track item.id) {
+		<li
+			[class.mt-2]="item.separated"
+			[class.pt-2]="item.separated"
+			[class.border-t]="item.separated"
+			[class.border-line]="item.separated"
+		>
+			<button
+				type="button"
+				[class]="sheetItemClass"
+				[class.!text-danger]="item.tone === 'danger'"
+				[disabled]="item.disabled"
+				[attr.aria-label]="item.label"
+				[attr.aria-description]="item.hint ?? null"
+				(click)="select(item)"
+			>
+				<ng-container
+					*ngTemplateOutlet="menuRow; context: { $implicit: item, sheet: true }"
+				/>
+			</button>
+		</li>
+		}
+	</ul>
+</ui-bottom-sheet>
+}
