@@ -1,0 +1,52 @@
+<section class="flex min-h-0 flex-1 flex-col gap-2">
+	<p uiEyebrow class="m-0" [id]="yearHeadingId">Año</p>
+	<div
+		#yearList
+		role="group"
+		[attr.aria-labelledby]="yearHeadingId"
+		[uiRovingGrid]="columns"
+		[tabStopIndex]="yearTabStop()"
+		class="relative grid max-h-[9.5rem] min-h-0 flex-1 grid-cols-4 content-start gap-[8px] overflow-y-auto overscroll-contain [scrollbar-gutter:stable] p-[4px] -m-[4px] -mr-[10px] pointer-coarse:-mr-[4px] pointer-coarse:[scrollbar-width:none]"
+	>
+		@for (year of years(); track year.value) {
+		<button
+			#yearButton
+			ngpRovingFocusItem
+			[ngpRovingFocusItemDisabled]="year.disabled"
+			type="button"
+			[class]="optionClass(year.value === shownYear())"
+			[attr.aria-pressed]="year.value === shownYear()"
+			[disabled]="year.disabled"
+			(click)="chooseYear(year.value)"
+		>
+			{{ year.value }}
+		</button>
+		}
+	</div>
+</section>
+<section class="flex shrink-0 flex-col gap-2">
+	<p uiEyebrow class="m-0" [id]="monthHeadingId">Mes</p>
+	<div
+		role="group"
+		[attr.aria-labelledby]="monthHeadingId"
+		[uiRovingGrid]="columns"
+		[tabStopIndex]="monthTabStop()"
+		class="grid grid-cols-4 gap-[8px]"
+	>
+		@for (item of months(); track item.label; let index = $index) {
+		<button
+			#monthButton
+			ngpRovingFocusItem
+			[ngpRovingFocusItemDisabled]="item.disabled"
+			type="button"
+			[class]="optionClass(index === shownMonthIndex())"
+			[attr.aria-pressed]="index === shownMonthIndex()"
+			[attr.aria-label]="item.label"
+			[disabled]="item.disabled"
+			(click)="chooseMonth(index)"
+		>
+			{{ item.short }}
+		</button>
+		}
+	</div>
+</section>

@@ -1,0 +1,110 @@
+<div class="flex items-center gap-2">
+	@if (monthYearOpen()) {
+	<button
+		uiIconButton
+		size="lg"
+		type="button"
+		aria-label="Año anterior"
+		[disabled]="!previousYear()"
+		(click)="showMonth(previousYear())"
+	>
+		<span aria-hidden="true" class="material-icons">chevron_left</span>
+	</button>
+	} @else {
+	<button
+		uiIconButton
+		size="lg"
+		type="button"
+		ngpDatePickerPreviousMonth
+		aria-label="Mes anterior"
+	>
+		<span aria-hidden="true" class="material-icons">chevron_left</span>
+	</button>
+	}
+	<h2 class="m-0 flex flex-1 min-w-0 justify-center">
+		<button
+			#title
+			type="button"
+			class="inline-flex max-w-full min-h-[2.5rem] tap:min-h-[44px] items-center justify-center gap-1 rounded-card border-0 bg-transparent px-2 font-display text-base font-semibold text-fg cursor-pointer transition hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-brand"
+			[attr.aria-expanded]="monthYearOpen()"
+			[attr.aria-label]="'Elegir mes y año, se muestra ' + monthLabel()"
+			(click)="toggleMonthYear()"
+		>
+			<span ngpDatePickerLabel [id]="gridLabelId" class="truncate"
+				>{{ monthLabel() }}</span
+			>
+			<span
+				aria-hidden="true"
+				class="material-icons shrink-0 text-fg-muted"
+				>{{ monthYearOpen() ? "expand_less" : "expand_more" }}</span
+			>
+		</button>
+	</h2>
+	@if (monthYearOpen()) {
+	<button
+		uiIconButton
+		size="lg"
+		type="button"
+		aria-label="Año siguiente"
+		[disabled]="!nextYear()"
+		(click)="showMonth(nextYear())"
+	>
+		<span aria-hidden="true" class="material-icons">chevron_right</span>
+	</button>
+	} @else {
+	<button
+		uiIconButton
+		size="lg"
+		type="button"
+		ngpDatePickerNextMonth
+		aria-label="Mes siguiente"
+	>
+		<span aria-hidden="true" class="material-icons">chevron_right</span>
+	</button>
+	}
+</div>
+
+@if (monthYearOpen()) {
+<ui-month-year-grid
+	[month]="focusedDay()"
+	[min]="minDay()"
+	[max]="maxDay()"
+	(yearChosen)="showMonth($event)"
+	(monthChosen)="chooseMonth($event)"
+/>
+} @else {
+<table ngpDatePickerGrid class="self-start w-full border-collapse table-fixed">
+	<thead>
+		<tr>
+			@for (weekday of weekdays; track $index) {
+			<th
+				scope="col"
+				[attr.abbr]="weekday.full"
+				class="h-8 p-0 text-caption font-semibold uppercase tracking-[0.08em] text-fg-muted"
+			>
+				{{ weekday.short }}
+			</th>
+			}
+		</tr>
+	</thead>
+	<tbody>
+		<tr *uiCalendarFixedWeeks>
+			<td
+				*ngpDatePickerCellRender="let date"
+				ngpDatePickerCell
+				class="p-0.5 text-center"
+			>
+				<button
+					ngpDatePickerDateButton
+					data-day
+					type="button"
+					[attr.aria-label]="dayLabel(date)"
+					class="mx-auto flex size-(--calendar-day-size) tap:max-w-full items-center justify-center rounded-card border border-transparent bg-transparent text-sm tabular-nums text-fg-secondary cursor-pointer outline-none transition hover:bg-surface-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand data-[outside-month]:text-fg-muted data-[today]:border-line-hover data-[today]:font-semibold data-[today]:text-fg data-[selected]:!border-brand data-[selected]:!bg-brand-solid data-[selected]:font-semibold data-[selected]:!text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:line-through disabled:hover:bg-transparent disabled:hover:text-fg-secondary"
+				>
+					{{ date.getDate() }}
+				</button>
+			</td>
+		</tr>
+	</tbody>
+</table>
+}

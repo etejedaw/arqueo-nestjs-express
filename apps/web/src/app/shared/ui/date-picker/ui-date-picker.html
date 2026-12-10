@@ -1,0 +1,115 @@
+<div class="relative">
+	<button
+		#trigger
+		type="button"
+		class="ui-input w-full flex items-center gap-2.5 text-left cursor-pointer data-[open]:border-brand aria-invalid:!border-danger disabled:cursor-not-allowed disabled:opacity-50"
+		[class.pr-12]="canClear()"
+		[ngpPopoverTrigger]="popover"
+		[ngpPopoverTriggerDisabled]="opening.isMobile() || disabled()"
+		ngpPopoverTriggerPlacement="bottom-start"
+		[ngpPopoverTriggerOffset]="6"
+		(ngpPopoverTriggerOpenChange)="opening.changePopover($event)"
+		aria-haspopup="dialog"
+		[attr.aria-expanded]="opening.isOpen()"
+		[attr.aria-label]="triggerLabel()"
+		[attr.aria-invalid]="showInvalid() || null"
+		[attr.aria-describedby]="describedBy()"
+		[attr.id]="triggerId()"
+		[attr.data-open]="opening.isOpen() ? '' : null"
+		[disabled]="disabled()"
+		(click)="opening.openSheet()"
+	>
+		<span
+			aria-hidden="true"
+			class="material-icons shrink-0 text-lg text-fg-muted"
+			>calendar_today</span
+		>
+		<span
+			class="flex-1 min-w-0 truncate tabular-nums"
+			[class.text-fg]="displayText()"
+			[class.text-fg-muted]="!displayText()"
+			>{{ displayText() ?? placeholder() }}</span
+		>
+		@if (!canClear()) {
+		<span aria-hidden="true" class="material-icons shrink-0 text-fg-muted"
+			>expand_more</span
+		>
+		}
+	</button>
+	@if (canClear()) {
+	<button
+		uiIconButton
+		type="button"
+		class="!absolute right-1 top-1/2 -translate-y-1/2"
+		[attr.aria-label]="'Borrar ' + label()"
+		(click)="clear()"
+	>
+		<span aria-hidden="true" class="material-icons text-lg">close</span>
+	</button>
+	}
+</div>
+
+<ng-template #popover>
+	<div
+		ngpPopover
+		role="dialog"
+		[attr.aria-label]="sheetHeading()"
+		class="fixed z-[1010] w-[23rem] max-w-[calc(100vw-2rem)] p-3 bg-sidebar border border-line rounded-card shadow-popover outline-none data-[enter]:animate-[uiFadeUp_140ms_ease-out]"
+	>
+		<ng-container *ngTemplateOutlet="calendar" />
+	</div>
+</ng-template>
+
+@if (opening.sheetOpen()) {
+<ui-bottom-sheet [heading]="sheetHeading()" (closed)="opening.closeSheet()">
+	<div class="px-2 pb-1">
+		<ng-container *ngTemplateOutlet="calendar" />
+	</div>
+</ui-bottom-sheet>
+}
+
+<ng-template #calendar>
+	<div
+		ngpDatePicker
+		uiDatePickerInitialFocus
+		class="flex flex-col gap-3"
+		[ngpDatePickerFirstDayOfWeek]="firstDayOfWeek"
+		[ngpDatePickerDate]="selected() ?? undefined"
+		[ngpDatePickerMin]="minDay()"
+		[ngpDatePickerMax]="maxDay()"
+		[ngpDatePickerFocusedDate]="focusedDay()"
+		(ngpDatePickerFocusedDateChange)="onFocusedDayChange($event)"
+		(ngpDatePickerDateChange)="onDayPicked($event)"
+	>
+		<ui-calendar-panel
+			[focusedDay]="focusedDay()"
+			[minDay]="minDay()"
+			[maxDay]="maxDay()"
+			(monthChange)="onFocusedDayChange($event)"
+		/>
+
+		<div class="flex items-center gap-[8px] pt-3 border-t border-line">
+			<button
+				uiButton
+				variant="ghost"
+				size="sm"
+				type="button"
+				[disabled]="todayDisabled()"
+				(click)="pickToday()"
+			>
+				Hoy
+			</button>
+			@if (canClear()) {
+			<button
+				uiButton
+				variant="ghost"
+				size="sm"
+				type="button"
+				(click)="clearFromPanel()"
+			>
+				Borrar
+			</button>
+			}
+		</div>
+	</div>
+</ng-template>
