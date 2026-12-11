@@ -1,0 +1,209 @@
+<ui-dialog
+	[heading]="editedSection ? 'Editar ' + editedSection.name : 'Nueva sección'"
+	[eyebrow]="monthLabel"
+	[dismissible]="!isSaving()"
+	(closed)="dismiss()"
+>
+	<form
+		id="section-editor-form"
+		novalidate
+		class="grid gap-[18px]"
+		(submit)="onSubmit($event)"
+	>
+		<div>
+			<label uiFieldLabel for="section-name">Nombre</label>
+			<input
+				#nameInput
+				uiInput
+				id="section-name"
+				autocomplete="off"
+				placeholder="Ej: Hogar"
+				[formField]="sectionForm.name"
+				[attr.aria-invalid]="shownError(sectionForm.name()) ? true : null"
+				[attr.aria-describedby]="shownError(sectionForm.name()) ? 'section-name-error' : null"
+			/>
+			@if (shownError(sectionForm.name()); as message) {
+			<ui-field-error id="section-name-error"
+				>{{ message }}</ui-field-error
+			>
+			}
+		</div>
+
+		@if (match(); as previous) {
+		<div
+			role="group"
+			aria-labelledby="section-match-text"
+			class="rounded-[10px] border border-info/40 bg-info/8 p-3"
+		>
+			<p
+				id="section-match-text"
+				class="m-0 mb-2.5 flex gap-2 text-compact text-fg-secondary"
+			>
+				<span
+					aria-hidden="true"
+					class="material-icons text-lg text-info"
+					>history</span
+				>
+				Ya usaste “{{ previous.name }}” en otros meses. ¿La conecto con
+				esa o la creo aparte?
+			</p>
+			<ui-segmented-control
+				block
+				label="Historia de la sección"
+				[options]="linkOptions()"
+				[(value)]="link"
+			/>
+			<p class="m-0 mt-2 text-xs text-fg-muted">
+				{{ link() === "connect" ? "Sigue su historia: las filas que se
+				repiten y los meses nuevos la tratan como la misma sección." :
+				"Queda como una sección nueva, aunque se llame igual." }}
+			</p>
+		</div>
+		}
+
+		<div>
+			<span uiFieldLabel>Tipo</span>
+			@if (editedSection) {
+			<p class="m-0 text-sm text-fg">
+				{{ typeLabel() }}
+				<span class="block text-xs text-fg-muted"
+					>El tipo se elige al crearla y no se cambia.</span
+				>
+			</p>
+			} @else {
+			<ui-segmented-control
+				block
+				label="Tipo"
+				[options]="typeOptions"
+				[value]="model().type"
+				(valueChange)="chooseType($event)"
+			/>
+			}
+		</div>
+
+		<div>
+			<span uiFieldLabel>Mi parte por defecto</span>
+			<ui-segmented-control
+				block
+				label="Mi parte por defecto"
+				[options]="shareOptions"
+				[value]="model().shareType"
+				(valueChange)="chooseShareType($event)"
+			/>
+			<div class="mt-2">
+				<label uiFieldLabel for="section-share-value"
+					>{{ model().shareType === "percent" ? "Mi porcentaje" : "Mi
+					monto" }}</label
+				>
+				<input
+					#shareValueInput
+					uiInput
+					id="section-share-value"
+					inputmode="numeric"
+					autocomplete="off"
+					class="tabular-nums"
+					[formField]="sectionForm.shareValue"
+					[attr.aria-invalid]="shownError(sectionForm.shareValue()) ? true : null"
+					[attr.aria-describedby]="shownError(sectionForm.shareValue()) ? 'section-share-error' : 'section-share-hint'"
+				/>
+				@if (shownError(sectionForm.shareValue()); as message) {
+				<ui-field-error id="section-share-error"
+					>{{ message }}</ui-field-error
+				>
+				} @else {
+				<p
+					id="section-share-hint"
+					class="m-0 mt-1.5 text-xs text-fg-muted"
+				>
+					Cada fila puede cambiarla.
+				</p>
+				}
+			</div>
+		</div>
+
+		<div class="flex min-h-[44px] items-center justify-between gap-3">
+			<p class="m-0">
+				Suma al total
+				<small
+					id="section-counts-hint"
+					class="block text-xs text-fg-muted"
+					>Apágalo si sus montos ya vienen dentro de otra sección,
+					como lo que se carga a una tarjeta.</small
+				>
+			</p>
+			<ui-switch
+				ariaLabel="Suma al total"
+				ariaDescribedBy="section-counts-hint"
+				[checked]="model().countsInTotal"
+				(checkedChange)="chooseCountsInTotal($event)"
+			/>
+		</div>
+
+		<div class="flex min-h-[44px] items-center justify-between gap-3">
+			<p class="m-0">
+				Las filas nuevas se repiten
+				<small
+					id="section-recurring-hint"
+					class="block text-xs text-fg-muted"
+					>Las filas que agregues aquí nacen marcadas para repetirse
+					cada mes.</small
+				>
+			</p>
+			<ui-switch
+				ariaLabel="Las filas nuevas se repiten"
+				ariaDescribedBy="section-recurring-hint"
+				[checked]="model().recurringByDefault"
+				(checkedChange)="chooseRecurringByDefault($event)"
+			/>
+		</div>
+
+		<div>
+			<label uiFieldLabel for="section-description">Descripción</label>
+			<textarea
+				uiTextarea
+				id="section-description"
+				rows="2"
+				[formField]="sectionForm.description"
+			></textarea>
+		</div>
+
+		<div>
+			<label uiFieldLabel for="section-order">Orden</label>
+			<input
+				#sortOrderInput
+				uiInput
+				id="section-order"
+				inputmode="numeric"
+				autocomplete="off"
+				class="tabular-nums"
+				[formField]="sectionForm.sortOrder"
+				[attr.aria-invalid]="shownError(sectionForm.sortOrder()) ? true : null"
+				[attr.aria-describedby]="shownError(sectionForm.sortOrder()) ? 'section-order-error' : 'section-order-hint'"
+			/>
+			@if (shownError(sectionForm.sortOrder()); as message) {
+			<ui-field-error id="section-order-error"
+				>{{ message }}</ui-field-error
+			>
+			} @else {
+			<p id="section-order-hint" class="m-0 mt-1.5 text-xs text-fg-muted">
+				Las secciones se muestran de menor a mayor.
+			</p>
+			}
+		</div>
+	</form>
+
+	<ng-container dialogFooter>
+		<button uiButton variant="ghost" type="button" (click)="dismiss()">
+			Cancelar
+		</button>
+		<button
+			uiButton
+			type="submit"
+			form="section-editor-form"
+			[attr.aria-busy]="isSaving() || null"
+		>
+			{{ isSaving() ? "Guardando…" : editedSection ? "Guardar cambios" :
+			"Crear sección" }}
+		</button>
+	</ng-container>
+</ui-dialog>
