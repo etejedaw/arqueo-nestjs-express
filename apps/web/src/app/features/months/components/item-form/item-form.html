@@ -1,0 +1,172 @@
+<fieldset
+	class="m-0 grid gap-3 rounded-card border border-line bg-input-bg/60 p-3"
+>
+	<legend class="px-1 text-compact font-medium text-fg-secondary">
+		{{ isEditing() ? "Editar ítem" : "Nuevo ítem" }}
+	</legend>
+
+	<div>
+		<label uiFieldLabel [for]="id + '-description'"
+			>Descripción del ítem</label
+		>
+		<input
+			#descriptionInput
+			(keydown.enter)="onEnter($event)"
+			uiInput
+			[id]="id + '-description'"
+			autocomplete="off"
+			placeholder="Ej: Jumbo"
+			[formField]="itemForm.description"
+			[attr.aria-invalid]="shownError(itemForm.description()) ? true : null"
+			[attr.aria-describedby]="shownError(itemForm.description()) ? id + '-description-error' : null"
+		/>
+		@if (shownError(itemForm.description()); as message) {
+		<ui-field-error [id]="id + '-description-error'"
+			>{{ message }}</ui-field-error
+		>
+		}
+	</div>
+
+	<div class="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+		<div>
+			<label uiFieldLabel [for]="id + '-amount'">Monto del ítem</label>
+			<input
+				#amountInput
+				(keydown.enter)="onEnter($event)"
+				uiInput
+				[id]="id + '-amount'"
+				inputmode="numeric"
+				autocomplete="off"
+				placeholder="$0"
+				class="tabular-nums"
+				[formField]="itemForm.amount"
+				[attr.aria-invalid]="shownError(itemForm.amount()) ? true : null"
+				[attr.aria-describedby]="shownError(itemForm.amount()) ? id + '-amount-error' : id + '-amount-hint'"
+			/>
+			@if (shownError(itemForm.amount()); as message) {
+			<ui-field-error [id]="id + '-amount-error'"
+				>{{ message }}</ui-field-error
+			>
+			} @else {
+			<p
+				[id]="id + '-amount-hint'"
+				class="m-0 mt-1.5 text-xs text-fg-muted"
+			>
+				Con signo menos si descuenta.
+			</p>
+			}
+		</div>
+		<div>
+			<span uiFieldLabel [id]="id + '-date-label'">Fecha</span>
+			<ui-date-picker
+				label="Fecha del ítem"
+				[triggerId]="id + '-date'"
+				[formField]="itemForm.date"
+				[describedBy]="shownError(itemForm.date()) ? id + '-date-error' : null"
+			/>
+			@if (shownError(itemForm.date()); as message) {
+			<ui-field-error [id]="id + '-date-error'"
+				>{{ message }}</ui-field-error
+			>
+			}
+		</div>
+	</div>
+
+	<div>
+		<span uiFieldLabel>Dividir</span>
+		<ui-segmented-control
+			block
+			label="Dividir el ítem"
+			[options]="splitOptions"
+			[value]="model().split"
+			(valueChange)="chooseSplit($event)"
+		/>
+		@if (model().split !== "none") {
+		<div class="mt-2">
+			<label uiFieldLabel [for]="id + '-split-value'"
+				>{{ splitLabel() }}</label
+			>
+			<input
+				#splitValueInput
+				(keydown.enter)="onEnter($event)"
+				uiInput
+				[id]="id + '-split-value'"
+				inputmode="numeric"
+				autocomplete="off"
+				class="tabular-nums"
+				[formField]="itemForm.splitValue"
+				[attr.aria-invalid]="shownError(itemForm.splitValue()) ? true : null"
+				[attr.aria-describedby]="shownError(itemForm.splitValue()) ? id + '-split-error' : null"
+			/>
+			@if (shownError(itemForm.splitValue()); as message) {
+			<ui-field-error [id]="id + '-split-error'"
+				>{{ message }}</ui-field-error
+			>
+			}
+		</div>
+		}
+	</div>
+
+	<div class="flex flex-wrap items-center gap-2">
+		@if (isEditing()) { @if (confirmingRemove()) {
+		<span role="alert" class="text-compact text-fg-secondary"
+			>¿Eliminar este ítem?</span
+		>
+		<button
+			uiButton
+			variant="ghost"
+			size="sm"
+			type="button"
+			(click)="keepItem()"
+		>
+			No
+		</button>
+		<button
+			#confirmRemoveButton
+			uiButton
+			variant="danger"
+			size="sm"
+			type="button"
+			[attr.aria-busy]="busy() || null"
+			(click)="remove()"
+		>
+			Sí, eliminar ítem
+		</button>
+		} @else {
+		<button
+			#removeButton
+			uiButton
+			variant="danger-ghost"
+			size="sm"
+			type="button"
+			(click)="askRemove()"
+		>
+			<span aria-hidden="true" class="material-icons text-base"
+				>delete</span
+			>
+			Eliminar ítem
+		</button>
+		} }
+		<span class="ml-auto flex gap-2">
+			<button
+				uiButton
+				variant="ghost"
+				size="sm"
+				type="button"
+				(click)="cancelled.emit()"
+			>
+				Cancelar
+			</button>
+			<button
+				uiButton
+				variant="secondary"
+				size="sm"
+				type="button"
+				[attr.aria-busy]="busy() || null"
+				(click)="save()"
+			>
+				{{ isEditing() ? "Guardar ítem" : "Agregar ítem" }}
+			</button>
+		</span>
+	</div>
+</fieldset>

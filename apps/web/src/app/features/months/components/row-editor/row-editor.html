@@ -1,0 +1,373 @@
+<ui-dialog
+	[heading]="isEditing ? 'Editar fila' : 'Nueva fila'"
+	[eyebrow]="monthLabel"
+	[dismissible]="!isSaving()"
+	(closed)="dismiss()"
+>
+	<form
+		id="row-editor-form"
+		novalidate
+		class="grid gap-[18px]"
+		(submit)="onSubmit($event)"
+	>
+		<div
+			class="grid gap-1 rounded-xl border border-line bg-input-bg px-4 py-3.5 focus-within:border-brand focus-within:shadow-ring-brand"
+		>
+			<label uiFieldLabel for="row-amount" class="!mb-0">Monto</label>
+			@if (hasItems()) {
+			<input
+				id="row-amount"
+				readonly
+				class="w-full border-0 bg-transparent font-display text-[2.5rem] font-semibold tracking-[-0.03em] text-fg tabular-nums outline-none max-sm:text-4xl"
+				aria-describedby="row-amount-hint"
+				[value]="row()!.amount | money"
+			/>
+			} @else {
+			<input
+				#amountInput
+				id="row-amount"
+				inputmode="numeric"
+				autocomplete="off"
+				placeholder="$0"
+				class="w-full border-0 bg-transparent font-display text-[2.5rem] font-semibold tracking-[-0.03em] text-fg tabular-nums outline-none placeholder:text-fg-muted max-sm:text-4xl"
+				[formField]="rowForm.amount"
+				[attr.aria-invalid]="shownError(rowForm.amount()) ? true : null"
+				[attr.aria-describedby]="shownError(rowForm.amount()) ? 'row-amount-error' : 'row-amount-hint'"
+			/>
+			} @if (shownError(rowForm.amount()); as message) {
+			<ui-field-error id="row-amount-error" class="!mt-0"
+				>{{ message }}</ui-field-error
+			>
+			} @else {
+			<span id="row-amount-hint" class="text-xs text-fg-muted"
+				>{{ amountHint() }}</span
+			>
+			}
+		</div>
+
+		<div>
+			<label uiFieldLabel for="row-description">Descripción</label>
+			<input
+				#descriptionInput
+				uiInput
+				id="row-description"
+				autocomplete="off"
+				placeholder="Ej: Supermercado"
+				[formField]="rowForm.description"
+				[attr.aria-invalid]="shownError(rowForm.description()) ? true : null"
+				[attr.aria-describedby]="shownError(rowForm.description()) ? 'row-description-error' : null"
+			/>
+			@if (shownError(rowForm.description()); as message) {
+			<ui-field-error id="row-description-error"
+				>{{ message }}</ui-field-error
+			>
+			}
+		</div>
+
+		<fieldset class="m-0 grid gap-1.5 border-0 p-0">
+			<legend class="mb-1.5 text-compact font-medium text-fg-secondary">
+				Sección
+			</legend>
+			@if (expenseOptions.length > 0) {
+			<span
+				class="text-caption tracking-[0.08em] text-fg-muted uppercase"
+				aria-hidden="true"
+				>Egresos</span
+			>
+			<ui-chip-group
+				mode="single"
+				label="Secciones de egreso"
+				[allowEmpty]="false"
+				[options]="expenseOptions"
+				[value]="sectionValue('expense')"
+				(valueChange)="chooseSection($event)"
+			/>
+			} @if (incomeOptions.length > 0) {
+			<span
+				class="mt-1 text-caption tracking-[0.08em] text-fg-muted uppercase"
+				aria-hidden="true"
+				>Ingresos</span
+			>
+			<ui-chip-group
+				mode="single"
+				label="Secciones de ingreso"
+				[allowEmpty]="false"
+				[options]="incomeOptions"
+				[value]="sectionValue('income')"
+				(valueChange)="chooseSection($event)"
+			/>
+			} @if (shownError(rowForm.sectionId()); as message) {
+			<ui-field-error>{{ message }}</ui-field-error>
+			}
+		</fieldset>
+
+		<div>
+			<span uiFieldLabel>Mi parte</span>
+			<ui-segmented-control
+				block
+				label="Mi parte"
+				[options]="shareOptions()"
+				[value]="model().shareMode"
+				(valueChange)="chooseShareMode($event)"
+			/>
+			@if (model().shareMode !== "section") {
+			<div class="mt-2">
+				<label uiFieldLabel for="row-share-value"
+					>{{ model().shareMode === "percent" ? "Mi porcentaje" : "Mi
+					monto" }}</label
+				>
+				<input
+					#shareValueInput
+					uiInput
+					id="row-share-value"
+					inputmode="numeric"
+					autocomplete="off"
+					class="tabular-nums"
+					[formField]="rowForm.shareValue"
+					[attr.aria-invalid]="shownError(rowForm.shareValue()) ? true : null"
+					[attr.aria-describedby]="shownError(rowForm.shareValue()) ? 'row-share-error' : null"
+				/>
+				@if (shownError(rowForm.shareValue()); as message) {
+				<ui-field-error id="row-share-error"
+					>{{ message }}</ui-field-error
+				>
+				}
+			</div>
+			}
+		</div>
+
+		@if (row(); as current) {
+		<section aria-labelledby="row-items-heading" class="grid gap-2">
+			<div class="flex items-baseline justify-between gap-2">
+				<h3
+					id="row-items-heading"
+					class="m-0 font-sans text-compact font-medium tracking-normal text-fg-secondary"
+				>
+					Ítems
+				</h3>
+				@if (hasItems()) {
+				<span class="text-xs text-fg-muted">El monto es su suma</span>
+				}
+			</div>
+			@if (hasItems()) {
+			<ul class="m-0 grid list-none gap-0.5 p-0 text-compact">
+				@for (item of current.items; track item.id) {
+				<li>
+					<button
+						type="button"
+						class="grid min-h-[44px] w-full grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-2 rounded-md bg-input-bg px-2.5 py-1.5 text-left transition hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-brand"
+						[attr.aria-label]="'Editar ítem ' + item.description"
+						[attr.aria-pressed]="editedItem() === item"
+						(click)="editItem(item)"
+					>
+						<time
+							class="text-xs text-fg-muted"
+							[attr.datetime]="item.date"
+							>{{ item.date | itemDate }}</time
+						>
+						<span class="truncate">{{ item.description }}</span>
+						<span class="text-right tabular-nums leading-tight">
+							{{ item.amount | money }} @if (item.myShare !==
+							item.amount) {
+							<span class="block text-xs text-brand"
+								>mía {{ item.myShare | money }}</span
+							>
+							}
+						</span>
+					</button>
+				</li>
+				}
+			</ul>
+			} @if (editedItem(); as edited) {
+			<app-item-form
+				[item]="edited === 'new' ? null : edited"
+				[defaultDate]="defaultItemDate"
+				[busy]="itemBusy()"
+				(saved)="saveItem($event)"
+				(removed)="removeItem()"
+				(cancelled)="stopEditingItem()"
+			/>
+			} @else {
+			<button
+				uiButton
+				variant="ghost"
+				size="sm"
+				type="button"
+				class="justify-self-start"
+				(click)="addItem()"
+			>
+				<span aria-hidden="true" class="material-icons text-base"
+					>add</span
+				>
+				Agregar ítem
+			</button>
+			}
+		</section>
+		} @else {
+		<div>
+			<span uiFieldLabel>Repetición</span>
+			<ui-segmented-control
+				block
+				label="Repetición"
+				[options]="repeatOptions"
+				[value]="model().repeat"
+				(valueChange)="chooseRepeat($event)"
+			/>
+			@if (model().repeat === "monthly") {
+			<p class="m-0 mt-1.5 text-xs text-fg-muted">
+				Se copia al crear los meses siguientes.
+			</p>
+			} @if (model().repeat === "installments") {
+			<div class="mt-2 grid grid-cols-2 gap-3">
+				<div>
+					<label uiFieldLabel for="row-installment-number"
+						>Número de cuota</label
+					>
+					<input
+						#installmentNumberInput
+						uiInput
+						id="row-installment-number"
+						inputmode="numeric"
+						autocomplete="off"
+						class="tabular-nums"
+						[formField]="rowForm.installmentNumber"
+						[attr.aria-invalid]="shownError(rowForm.installmentNumber()) ? true : null"
+						[attr.aria-describedby]="shownError(rowForm.installmentNumber()) ? 'row-installment-number-error' : null"
+					/>
+					@if (shownError(rowForm.installmentNumber()); as message) {
+					<ui-field-error id="row-installment-number-error"
+						>{{ message }}</ui-field-error
+					>
+					}
+				</div>
+				<div>
+					<label uiFieldLabel for="row-installment-total"
+						>Total de cuotas</label
+					>
+					<input
+						uiInput
+						id="row-installment-total"
+						inputmode="numeric"
+						autocomplete="off"
+						class="tabular-nums"
+						[formField]="rowForm.installmentTotal"
+						[attr.aria-invalid]="shownError(rowForm.installmentTotal()) ? true : null"
+						[attr.aria-describedby]="shownError(rowForm.installmentTotal()) ? 'row-installment-total-error' : null"
+					/>
+					@if (shownError(rowForm.installmentTotal()); as message) {
+					<ui-field-error id="row-installment-total-error"
+						>{{ message }}</ui-field-error
+					>
+					}
+				</div>
+			</div>
+			}
+		</div>
+		} @if (seriesQuestion(); as question) {
+		<div
+			class="rounded-[10px] border border-info/40 bg-info/8 p-3"
+			role="group"
+			aria-labelledby="row-scope-question"
+		>
+			<p
+				id="row-scope-question"
+				class="m-0 mb-2.5 flex gap-2 text-compact text-fg-secondary"
+			>
+				<span
+					aria-hidden="true"
+					class="material-icons text-lg text-info"
+					>info</span
+				>
+				{{ question }}
+			</p>
+			<ui-segmented-control
+				block
+				label="Aplicar el cambio a"
+				[options]="scopeOptions"
+				[(value)]="scope"
+			/>
+		</div>
+		} @if (canStopRepeating()) {
+		<div class="flex min-h-[44px] items-center justify-between gap-3">
+			<p class="m-0" id="row-stop-label">
+				{{ stopRepeatingLabel() }}
+				<small id="row-stop-hint" class="block text-xs text-fg-muted"
+					>{{ stopRepeatingHint() }}</small
+				>
+			</p>
+			<ui-switch
+				[ariaLabel]="stopRepeatingLabel()"
+				ariaDescribedBy="row-stop-hint"
+				[checked]="model().stopRepeating"
+				(checkedChange)="chooseStopRepeating($event)"
+			/>
+		</div>
+		}
+
+		<div>
+			<label uiFieldLabel for="row-notes">Notas</label>
+			<textarea
+				uiTextarea
+				id="row-notes"
+				rows="2"
+				[formField]="rowForm.notes"
+				[attr.aria-invalid]="shownError(rowForm.notes()) ? true : null"
+				[attr.aria-describedby]="shownError(rowForm.notes()) ? 'row-notes-error' : null"
+			></textarea>
+			@if (shownError(rowForm.notes()); as message) {
+			<ui-field-error id="row-notes-error">{{ message }}</ui-field-error>
+			}
+		</div>
+	</form>
+
+	<ng-container dialogFooter>
+		@if (confirmingDelete()) {
+		<p
+			role="alert"
+			class="m-0 mr-auto text-compact text-fg-secondary max-md:text-center"
+		>
+			{{ deleteQuestion() }}
+		</p>
+		<button uiButton variant="ghost" type="button" (click)="keepRow()">
+			No, volver
+		</button>
+		<button
+			#confirmDeleteButton
+			uiButton
+			variant="danger"
+			type="button"
+			[attr.aria-busy]="isSaving() || null"
+			(click)="deleteRow()"
+		>
+			{{ isSaving() ? "Eliminando…" : "Sí, eliminar fila" }}
+		</button>
+		} @else { @if (isEditing) {
+		<button
+			#deleteButton
+			uiButton
+			variant="danger-ghost"
+			type="button"
+			class="md:mr-auto"
+			(click)="askDelete()"
+		>
+			<span aria-hidden="true" class="material-icons text-lg"
+				>delete</span
+			>
+			Eliminar
+		</button>
+		}
+		<button uiButton variant="ghost" type="button" (click)="dismiss()">
+			Cancelar
+		</button>
+		<button
+			uiButton
+			type="submit"
+			form="row-editor-form"
+			[attr.aria-busy]="isSaving() || null"
+		>
+			{{ isSaving() ? "Guardando…" : isEditing ? "Guardar cambios" :
+			"Agregar" }}
+		</button>
+		}
+	</ng-container>
+</ui-dialog>
