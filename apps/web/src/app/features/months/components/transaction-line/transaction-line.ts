@@ -22,7 +22,7 @@ const BRAND_CHIP_CLASS = `${CHIP_CLASS} border-transparent bg-brand-subtle text-
 	imports: [MoneyPipe, UiCheckbox],
 	template: `
 		<div
-			class="grid min-h-12 grid-cols-[44px_minmax(0,1fr)] items-center border-t border-line"
+			class="grid min-h-[44px] grid-cols-[44px_minmax(0,1fr)] items-center border-t border-line"
 		>
 			<ui-checkbox
 				class="justify-center self-stretch"
@@ -33,7 +33,7 @@ const BRAND_CHIP_CLASS = `${CHIP_CLASS} border-transparent bg-brand-subtle text-
 			/>
 			<button
 				type="button"
-				class="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-1.5 pr-4 text-left transition hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+				class="grid min-h-[44px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-1.5 pr-4 text-left transition hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
 				[attr.aria-label]="openLabel()"
 				(click)="opened.emit()"
 			>
