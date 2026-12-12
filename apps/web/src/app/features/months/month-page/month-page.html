@@ -1,0 +1,106 @@
+@if (periods.hasValue()) {
+<app-month-strip
+	[periods]="periods.value()"
+	[current]="month()"
+	[today]="today"
+	[creating]="creatingMonth() !== null"
+	(create)="createMonth($event)"
+/>
+} @if (data.view(); as view) {
+<app-month-hero
+	[month]="month()"
+	[summary]="view.summary"
+	[canAddRows]="canAddRows()"
+	(rowAdded)="openNewRow()"
+	(sectionAdded)="openNewSection()"
+/>
+
+<div
+	class="grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start gap-7 pb-24 max-[899px]:grid-cols-1"
+>
+	@for (column of [view.income, view.expense]; track column.type) {
+	<section [attr.aria-labelledby]="column.type + '-heading'">
+		<div
+			class="mb-3.5 flex items-baseline justify-between border-b-2 border-line px-1 pb-2.5"
+		>
+			<h2 [id]="column.type + '-heading'" class="m-0 text-xl font-bold">
+				{{ column.type === "income" ? "Ingresos" : "Egresos" }}
+			</h2>
+			<span
+				class="font-display text-xl font-semibold tabular-nums"
+				[class.text-income]="column.type === 'income'"
+				[class.text-expense]="column.type === 'expense'"
+				>{{ (column.type === "income" ? view.summary.income :
+				view.summary.expenses) | signedMoney: column.type }}</span
+			>
+		</div>
+		<div class="grid gap-3.5">
+			@for (card of column.cards; track card.section.id) {
+			<app-section-card
+				[card]="card"
+				[paid]="paid"
+				(rowOpened)="openRow($event)"
+				(rowAdded)="openNewRow(card.section.id)"
+				(action)="onCardAction(card, $event)"
+			/>
+			} @empty {
+			<div
+				class="flex flex-col items-start gap-2 rounded-card border border-dashed border-line-hover px-4 py-5"
+			>
+				<p class="m-0 text-compact text-fg-secondary">
+					{{ column.type === "income" ? "Todavía no hay secciones de
+					ingreso." : "Todavía no hay secciones de egreso." }}
+				</p>
+				<button
+					uiButton
+					variant="ghost"
+					size="sm"
+					type="button"
+					(click)="openNewSection(column.type)"
+				>
+					<span aria-hidden="true" class="material-icons text-base"
+						>add</span
+					>
+					{{ column.type === "income" ? "Nueva sección de ingreso" :
+					"Nueva sección de egreso" }}
+				</button>
+			</div>
+			}
+		</div>
+	</section>
+	}
+</div>
+
+@if (canAddRows()) {
+<button
+	type="button"
+	aria-label="Agregar fila"
+	class="fixed right-4 bottom-5 z-40 hidden size-14 place-items-center rounded-[18px] bg-brand-solid text-white shadow-fab transition hover:bg-brand-solid-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand max-sm:inline-grid"
+	(click)="openNewRow()"
+>
+	<span aria-hidden="true" class="material-icons !text-[28px]">add</span>
+</button>
+} } @else if (data.isMissing()) {
+<h1 class="sr-only">{{ label() }}</h1>
+<app-missing-month
+	[month]="month()"
+	[creating]="isCreatingThisMonth()"
+	(create)="createMonth(month())"
+/>
+} @else if (data.hasFailed()) {
+<h1 class="sr-only">{{ label() }}</h1>
+<ui-empty-state
+	class="mt-6 rounded-card border border-line bg-surface"
+	icon="cloud_off"
+	[heading]="'No pudimos cargar ' + label().toLowerCase()"
+	hint="Puede ser la conexión o el servidor. Tus datos no se tocaron."
+>
+	<button uiButton type="button" (click)="retry()">
+		<span aria-hidden="true" class="material-icons text-lg">refresh</span>
+		Reintentar
+	</button>
+</ui-empty-state>
+} @else {
+<h1 class="sr-only">{{ label() }}</h1>
+<app-month-skeleton />
+}
