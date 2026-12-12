@@ -1,13 +1,20 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { EntityManager, QueryDeepPartialEntity, Repository } from "typeorm";
+import {
+	EntityManager,
+	FindOptionsOrder,
+	QueryDeepPartialEntity,
+	Repository
+} from "typeorm";
 
+import { sortOrderAfter } from "../common/sorting/sort-order-after";
 import { PeriodsService } from "../periods/periods.service";
 import { CreateSectionDto } from "./dto/create-section.dto";
 import { UpdateSectionDto } from "./dto/update-section.dto";
 import { Section } from "./entities/section.entity";
 import { pickFreeCode, toSectionCode } from "./helpers/to-section-code.helper";
 import { SectionCode } from "./interfaces/section-code.interface";
+import { MAX_SORT_ORDER } from "./sections.constants";
 import {
 	InvalidShareError,
 	SectionCodeAlreadyInUseError,
@@ -20,6 +27,11 @@ const DEFAULT_SHARE_TYPE: ShareType = "percent";
 const DEFAULT_SHARE_VALUE = 100;
 const MAX_PERCENT = 100;
 const MAX_CODE_ATTEMPTS = 5;
+const SECTION_ORDER: FindOptionsOrder<Section> = {
+	sortOrder: "ASC",
+	createdAt: "ASC",
+	id: "ASC"
+};
 
 @Injectable()
 export class SectionsService {
@@ -35,7 +47,7 @@ export class SectionsService {
 	): Promise<Section[]> {
 		return await manager.find(Section, {
 			where: { periodId },
-			order: { sortOrder: "ASC", createdAt: "ASC" }
+			order: SECTION_ORDER
 		});
 	}
 
@@ -116,16 +128,16 @@ export class SectionsService {
 			: this.sectionsRepository;
 		const sections = await repository.find({
 			where: { periodId: fromPeriodId },
-			order: { sortOrder: "ASC", createdAt: "ASC" }
+			order: SECTION_ORDER
 		});
-		const copies = sections.map(section =>
+		const copies = sections.map((section, sortOrder) =>
 			repository.create({
 				periodId: toPeriodId,
 				code: section.code,
 				name: section.name,
 				description: section.description,
 				type: section.type,
-				sortOrder: section.sortOrder,
+				sortOrder,
 				countsInTotal: section.countsInTotal,
 				recurringByDefault: section.recurringByDefault,
 				shareType: section.shareType,
@@ -160,6 +172,9 @@ export class SectionsService {
 		createSectionDto: CreateSectionDto
 	): Promise<Section> {
 		const { connect: _connect, ...fields } = createSectionDto;
+		const sortOrder =
+			fields.sortOrder ??
+			(await this.findNextSortOrder(manager, periodId));
 
 		for (let attempt = 1; attempt <= MAX_CODE_ATTEMPTS; attempt++) {
 			const code = await this.resolveCode(
@@ -171,6 +186,7 @@ export class SectionsService {
 			const section = manager.create(Section, {
 				...fields,
 				description: fields.description ?? null,
+				sortOrder,
 				code,
 				periodId
 			});
@@ -182,6 +198,15 @@ export class SectionsService {
 		throw new SectionCodeAlreadyInUseError(
 			createSectionDto.code ?? toSectionCode(createSectionDto.name)
 		);
+	}
+
+	private async findNextSortOrder(
+		manager: EntityManager,
+		periodId: string
+	): Promise<number> {
+		const last = await manager.maximum(Section, "sortOrder", { periodId });
+
+		return sortOrderAfter(last, MAX_SORT_ORDER);
 	}
 
 	private async insertUnlessDuplicated(

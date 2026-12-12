@@ -57,7 +57,8 @@ export function isCarriedInto(
 export function seriesRowCopy(
 	row: Transaction,
 	sectionId: string,
-	installmentNumber: number | null
+	installmentNumber: number | null,
+	sortOrder: number
 ): SeriesRowCopy {
 	return {
 		sectionId,
@@ -67,7 +68,7 @@ export function seriesRowCopy(
 		amount: row.amount,
 		shareType: row.shareType,
 		shareValue: row.shareValue,
-		sortOrder: row.sortOrder,
+		sortOrder,
 		notes: row.notes,
 		paid: false,
 		paidAt: null

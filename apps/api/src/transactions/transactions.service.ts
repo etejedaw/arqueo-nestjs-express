@@ -7,6 +7,7 @@ import {
 	SelectQueryBuilder
 } from "typeorm";
 
+import { sortOrderAfter } from "../common/sorting/sort-order-after";
 import { SectionsService } from "../sections/sections.service";
 import { CreateTransactionDto } from "./dto/create-transaction.dto";
 import { UpdateTransactionDto } from "./dto/update-transaction.dto";
@@ -26,7 +27,7 @@ import type { Propagation } from "./series/interfaces/propagation.interface";
 import { SeriesService } from "./series/series.service";
 import type { SeriesKind } from "./series/types/series-kind.type";
 import type { SeriesRowChanges } from "./series/types/series-row-changes.type";
-import { MAX_SERIES_ATTEMPTS } from "./transactions.constants";
+import { MAX_SERIES_ATTEMPTS, MAX_SORT_ORDER } from "./transactions.constants";
 import {
 	InvalidShareError,
 	TransactionAmountFromItemsError,
@@ -141,6 +142,9 @@ export class TransactionsService {
 					: null;
 				const transaction = manager.create(Transaction, {
 					...fields,
+					sortOrder:
+						fields.sortOrder ??
+						(await this.findNextSortOrder(manager, section.id)),
 					shareType,
 					shareValue,
 					notes,
@@ -518,6 +522,17 @@ export class TransactionsService {
 			where: { id: userId },
 			lock: { mode: "pessimistic_write" }
 		});
+	}
+
+	private async findNextSortOrder(
+		manager: EntityManager,
+		sectionId: string
+	): Promise<number> {
+		const last = await manager.maximum(Transaction, "sortOrder", {
+			sectionId
+		});
+
+		return sortOrderAfter(last, MAX_SORT_ORDER);
 	}
 
 	private queryByPeriod(

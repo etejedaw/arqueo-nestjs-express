@@ -1,9 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { EntityManager, In } from "typeorm";
 
+import { sortOrderAfter } from "../../common/sorting/sort-order-after";
 import { Transaction } from "../entities/transaction.entity";
 import { TransactionItem } from "../entities/transaction-item.entity";
 import type { TransactionPeriod } from "../interfaces/transaction-period.interface";
+import { MAX_SORT_ORDER } from "../transactions.constants";
 import { TransactionSeries } from "./entities/transaction-series.entity";
 import {
 	completesInstallments,
@@ -117,17 +119,19 @@ export class SeriesService {
 		const sectionIdByCode = new Map(
 			sections.map(section => [section.code, section.id])
 		);
-		const sources = await manager.findBy(Transaction, {
-			id: In(latestRows.map(row => row.id))
+		const sources = await manager.find(Transaction, {
+			where: { id: In(latestRows.map(row => row.id)) },
+			order: { sortOrder: "ASC", createdAt: "ASC", id: "ASC" }
 		});
 
 		const copies: Transaction[] = [];
 		const completed: TransactionSeries[] = [];
-		for (const series of seriesList) {
-			const latest = latestRows.find(row => row.seriesId === series.id);
-			const source = sources.find(row => row.id === latest?.id);
+		const nextSortOrderBySection = new Map<string, number>();
+		for (const source of sources) {
+			const latest = latestRows.find(row => row.id === source.id);
+			const series = seriesList.find(({ id }) => id === latest?.seriesId);
 			const sectionId = latest && sectionIdByCode.get(latest.code);
-			if (!latest || !source || !sectionId) continue;
+			if (!latest || !series || !sectionId) continue;
 			if (
 				!isCarriedInto(
 					period,
@@ -139,10 +143,17 @@ export class SeriesService {
 				continue;
 
 			const installmentNumber = installmentNumberAt(latest, period);
+			const sortOrder = nextSortOrderBySection.get(sectionId) ?? 0;
+			nextSortOrderBySection.set(sectionId, sortOrder + 1);
 			copies.push(
 				manager.create(
 					Transaction,
-					seriesRowCopy(source, sectionId, installmentNumber)
+					seriesRowCopy(
+						source,
+						sectionId,
+						installmentNumber,
+						sortOrder
+					)
 				)
 			);
 			if (
@@ -189,10 +200,20 @@ export class SeriesService {
 				propagation.skipped.push(toYearMonth(month));
 				continue;
 			}
+			const lastSortOrder = await manager.maximum(
+				Transaction,
+				"sortOrder",
+				{ sectionId }
+			);
 			copies.push(
 				manager.create(
 					Transaction,
-					seriesRowCopy(row, sectionId, installmentNumber)
+					seriesRowCopy(
+						row,
+						sectionId,
+						installmentNumber,
+						sortOrderAfter(lastSortOrder, MAX_SORT_ORDER)
+					)
 				)
 			);
 			propagation.applied.push(toYearMonth(month));
