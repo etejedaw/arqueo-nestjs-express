@@ -174,7 +174,7 @@ describe("series generation", () => {
 	});
 
 	describe("seriesRowCopy", () => {
-		it("copies what the row repeats, unpaid and in the given section and number", () => {
+		it("copies what the row repeats, unpaid and in the given section, number and position", () => {
 			const row = Object.assign(new Transaction(), {
 				id: "5d0c8f3e-7a21-4b6e-9f43-2c1d0e9b8a76",
 				sectionId: "d5e6f7a8-b9c0-4d1e-8f2a-3b4c5d6e7f80",
@@ -191,7 +191,7 @@ describe("series generation", () => {
 				items: []
 			});
 
-			expect(seriesRowCopy(row, SECTION_ID, 4)).toEqual({
+			expect(seriesRowCopy(row, SECTION_ID, 4, 7)).toEqual({
 				sectionId: SECTION_ID,
 				seriesId: SERIES_ID,
 				installmentNumber: 4,
@@ -199,7 +199,7 @@ describe("series generation", () => {
 				amount: 45_990,
 				shareType: "fixed",
 				shareValue: 20_000,
-				sortOrder: 4,
+				sortOrder: 7,
 				notes: "Cuotas sin interés",
 				paid: false,
 				paidAt: null

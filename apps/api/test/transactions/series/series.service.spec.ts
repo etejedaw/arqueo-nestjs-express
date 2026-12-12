@@ -112,7 +112,7 @@ function createManagerMock() {
 		save: jest.fn((entity: unknown) => Promise.resolve(entity)),
 		remove: jest.fn(() => Promise.resolve()),
 		find: jest.fn(() => Promise.resolve<unknown[]>([])),
-		findBy: jest.fn(() => Promise.resolve<unknown[]>([])),
+		maximum: jest.fn(() => Promise.resolve<number | null>(null)),
 		findOne: jest.fn(() => Promise.resolve<unknown>(null))
 	};
 }
@@ -285,8 +285,8 @@ describe("SeriesService", () => {
 			);
 			manager.find
 				.mockResolvedValueOnce(series)
-				.mockResolvedValueOnce(OCTOBER_SECTIONS);
-			manager.findBy.mockResolvedValue(sources);
+				.mockResolvedValueOnce(OCTOBER_SECTIONS)
+				.mockResolvedValueOnce(sources);
 
 			return builders;
 		}
@@ -472,6 +472,59 @@ describe("SeriesService", () => {
 			expect(savedRows()).toHaveLength(1);
 			expect(ended.endedAt).toBe(ENDED_AT);
 		});
+
+		it("numbers the copies from zero in each section in the order of their source rows", async () => {
+			const octoberSections = [
+				...OCTOBER_SECTIONS,
+				{ id: "viajes-octubre", periodId: OCTOBER.id, code: "viajes" }
+			];
+			const series = [RENT_ID, PHONE_ID, TRAVEL_ID].map(id =>
+				buildSeries({ id })
+			);
+			const latest = (id: string, seriesId: string, code: string) => ({
+				id,
+				seriesId,
+				code,
+				year: 2026,
+				month: 9,
+				installmentNumber: null
+			});
+			givenQueries(
+				series.map(({ id }) => ({ seriesId: id })),
+				[
+					latest("a1", RENT_ID, "hogar"),
+					latest("a2", PHONE_ID, "viajes"),
+					latest("a3", TRAVEL_ID, "hogar")
+				],
+				[]
+			);
+			manager.find
+				.mockResolvedValueOnce(series)
+				.mockResolvedValueOnce(octoberSections)
+				.mockResolvedValueOnce([
+					buildRow({ id: "a3", seriesId: TRAVEL_ID, sortOrder: 2 }),
+					buildRow({ id: "a2", seriesId: PHONE_ID, sortOrder: 5 }),
+					buildRow({ id: "a1", seriesId: RENT_ID, sortOrder: 8 })
+				]);
+
+			await service.carryIntoPeriod(manager as never, OCTOBER);
+
+			expect(manager.find).toHaveBeenNthCalledWith(3, Transaction, {
+				where: { id: In(["a1", "a2", "a3"]) },
+				order: { sortOrder: "ASC", createdAt: "ASC", id: "ASC" }
+			});
+			expect(
+				savedRows().map(({ seriesId, sectionId, sortOrder }) => [
+					seriesId,
+					sectionId,
+					sortOrder
+				])
+			).toEqual([
+				[TRAVEL_ID, OCTOBER_HOGAR, 0],
+				[PHONE_ID, "viajes-octubre", 0],
+				[RENT_ID, OCTOBER_HOGAR, 1]
+			]);
+		});
 	});
 
 	describe("copyIntoMonths", () => {
@@ -514,6 +567,33 @@ describe("SeriesService", () => {
 				})
 			]);
 			expect(series.endedAt).toBeInstanceOf(Date);
+		});
+
+		it("puts each copy after the last row of its section", async () => {
+			manager.find.mockResolvedValue([
+				{ id: OCTOBER_HOGAR, periodId: OCTOBER.id, code: "hogar" },
+				{ id: NOVEMBER_HOGAR, periodId: NOVEMBER.id, code: "hogar" }
+			]);
+			manager.maximum
+				.mockResolvedValueOnce(6)
+				.mockResolvedValueOnce(null);
+
+			await service.copyIntoMonths(
+				manager as never,
+				buildRow({ sortOrder: 3 }),
+				buildSeries({}),
+				SEPTEMBER,
+				[OCTOBER, NOVEMBER],
+				"hogar"
+			);
+
+			expect(manager.maximum.mock.calls).toEqual([
+				[Transaction, "sortOrder", { sectionId: OCTOBER_HOGAR }],
+				[Transaction, "sortOrder", { sectionId: NOVEMBER_HOGAR }]
+			]);
+			expect(savedRows().map(({ sortOrder }) => sortOrder)).toEqual([
+				7, 0
+			]);
 		});
 
 		it("copies nothing and locks nothing without following months", async () => {

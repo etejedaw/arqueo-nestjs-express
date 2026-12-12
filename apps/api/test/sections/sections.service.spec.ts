@@ -77,6 +77,7 @@ function createRepositoryMock() {
 		insertBuilder,
 		find: jest.fn(),
 		findOne: jest.fn(),
+		maximum: jest.fn().mockResolvedValue(null),
 		create: jest.fn((data: Partial<Section>) =>
 			Object.assign(new Section(), data)
 		),
@@ -90,6 +91,10 @@ function createRepositoryMock() {
 	const manager = {
 		transaction: jest.fn(),
 		exists: jest.fn(),
+		maximum: jest.fn(
+			(_entity: unknown, _column: string, _where: unknown) =>
+				repository.maximum() as unknown
+		),
 		find: jest.fn(
 			(_entity: unknown, options: unknown) =>
 				repository.find(options) as unknown
@@ -155,7 +160,7 @@ describe("SectionsService", () => {
 	const input = { name: "Egresos Hogar", type: "expense" } as const;
 
 	describe("findAllByPeriod", () => {
-		it("orders by sort order and creation date", async () => {
+		it("orders by sort order, creation date and id", async () => {
 			const sections = [buildSection()];
 			repository.find.mockResolvedValue(sections);
 
@@ -164,7 +169,7 @@ describe("SectionsService", () => {
 			);
 			expect(repository.find).toHaveBeenCalledWith({
 				where: { periodId: PERIOD_ID },
-				order: { sortOrder: "ASC", createdAt: "ASC" }
+				order: { sortOrder: "ASC", createdAt: "ASC", id: "ASC" }
 			});
 		});
 
@@ -175,7 +180,7 @@ describe("SectionsService", () => {
 
 			expect(repository.manager.find).toHaveBeenCalledWith(Section, {
 				where: { periodId: PERIOD_ID },
-				order: { sortOrder: "ASC", createdAt: "ASC" }
+				order: { sortOrder: "ASC", createdAt: "ASC", id: "ASC" }
 			});
 		});
 
@@ -188,7 +193,7 @@ describe("SectionsService", () => {
 			).resolves.toBe(sections);
 			expect(manager.find).toHaveBeenCalledWith(Section, {
 				where: { periodId: PERIOD_ID },
-				order: { sortOrder: "ASC", createdAt: "ASC" }
+				order: { sortOrder: "ASC", createdAt: "ASC", id: "ASC" }
 			});
 			expect(repository.find).not.toHaveBeenCalled();
 			expect(repository.manager.find).not.toHaveBeenCalled();
@@ -240,6 +245,40 @@ describe("SectionsService", () => {
 				service.create(USER_ID, YEAR, MONTH, input)
 			).rejects.toBe(notFound);
 			expect(repository.insertBuilder.execute).not.toHaveBeenCalled();
+		});
+
+		it("puts a section without sort order after the last one of the month", async () => {
+			givenPeriodCodes();
+			repository.maximum.mockResolvedValue(4);
+
+			const section = await service.create(USER_ID, YEAR, MONTH, input);
+
+			expect(section.sortOrder).toBe(5);
+			expect(repository.manager.maximum).toHaveBeenCalledWith(
+				Section,
+				"sortOrder",
+				{ periodId: PERIOD_ID }
+			);
+		});
+
+		it("starts at zero in a month without sections", async () => {
+			givenPeriodCodes();
+
+			const section = await service.create(USER_ID, YEAR, MONTH, input);
+
+			expect(section.sortOrder).toBe(0);
+		});
+
+		it("keeps the given sort order without reading the last one", async () => {
+			givenPeriodCodes();
+
+			const section = await service.create(USER_ID, YEAR, MONTH, {
+				...input,
+				sortOrder: 0
+			});
+
+			expect(section.sortOrder).toBe(0);
+			expect(repository.manager.maximum).not.toHaveBeenCalled();
 		});
 
 		it("uses the given code as is", async () => {
@@ -490,7 +529,7 @@ describe("SectionsService", () => {
 
 			expect(repository.find).toHaveBeenCalledWith({
 				where: { periodId: PERIOD_ID },
-				order: { sortOrder: "ASC", createdAt: "ASC" }
+				order: { sortOrder: "ASC", createdAt: "ASC", id: "ASC" }
 			});
 			expect(repository.save).toHaveBeenCalledWith([
 				expect.objectContaining({
@@ -499,7 +538,7 @@ describe("SectionsService", () => {
 					name: "Egresos Hogar",
 					description: "Cuentas",
 					type: "expense",
-					sortOrder: 3,
+					sortOrder: 0,
 					countsInTotal: false,
 					recurringByDefault: true,
 					shareType: "fixed",
@@ -508,6 +547,25 @@ describe("SectionsService", () => {
 			]);
 			const [[copies]] = repository.save.mock.calls as [[Section[]]];
 			expect(copies[0].id).toBeUndefined();
+		});
+
+		it("numbers the copies from zero in the order of the source", async () => {
+			repository.find.mockResolvedValue([
+				buildSection({ code: "ingresos", sortOrder: 0 }),
+				buildSection({ code: "hogar", sortOrder: 0 }),
+				buildSection({ code: "ahorro", sortOrder: 9 })
+			]);
+
+			await service.copyToPeriod(PERIOD_ID, OTHER_PERIOD_ID);
+
+			const [[copies]] = repository.save.mock.calls as [[Section[]]];
+			expect(
+				copies.map(({ code, sortOrder }) => [code, sortOrder])
+			).toEqual([
+				["ingresos", 0],
+				["hogar", 1],
+				["ahorro", 2]
+			]);
 		});
 
 		it("uses the repository of the given manager", async () => {

@@ -1454,6 +1454,88 @@ describe("GET /v1/periods/:year/:month/transactions with unexpected input", () =
 });
 
 describe("POST /v1/periods/:year/:month/transactions", () => {
+	describe("position in the section", () => {
+		async function postedSortOrder(
+			authorization: string,
+			sectionId: string,
+			overrides: Record<string, unknown> = {}
+		): Promise<number> {
+			const response = await postTransaction(
+				authorization,
+				validBody(sectionId, overrides)
+			);
+			expect(response.status).toBe(201);
+
+			return (response.body as TransactionBody).sortOrder;
+		}
+
+		it("puts the rows without sortOrder one after another, starting at zero", async () => {
+			const { authorization, section } = await setupSection();
+			const posted: string[] = [];
+
+			for (const description of ["Arriendo", "Luz", "Agua"]) {
+				const response = await postTransaction(
+					authorization,
+					validBody(section.id, { description })
+				);
+				posted.push((response.body as TransactionBody).id);
+			}
+
+			const listed = await getTransactions(authorization);
+			expect(idsOf(listed)).toEqual(posted);
+			expect(
+				(listed.body as TransactionBody[]).map(
+					({ sortOrder }) => sortOrder
+				)
+			).toEqual([0, 1, 2]);
+		});
+
+		it("counts only the rows of its section", async () => {
+			const { authorization, periodId, section } = await setupSection();
+			const other = await createSection(periodId, { code: "otra" });
+			await createTransaction(section.id, { sortOrder: 5 });
+			await createTransaction(section.id, { sortOrder: 2 });
+			await createTransaction(other.id, { sortOrder: 90 });
+
+			await expect(
+				postedSortOrder(authorization, section.id)
+			).resolves.toBe(6);
+		});
+
+		it("keeps a given sortOrder", async () => {
+			const { authorization, section } = await setupSection();
+			await createTransaction(section.id, { sortOrder: 5 });
+
+			await expect(
+				postedSortOrder(authorization, section.id, { sortOrder: 0 })
+			).resolves.toBe(0);
+		});
+
+		it("stays at the largest sortOrder when the section already reached it", async () => {
+			const { authorization, section } = await setupSection();
+			await createTransaction(section.id, { sortOrder: MAX_INT });
+
+			await expect(
+				postedSortOrder(authorization, section.id)
+			).resolves.toBe(MAX_INT);
+		});
+
+		it("does not move a row that is edited or moved to another section", async () => {
+			const { authorization, periodId, section } = await setupSection();
+			const other = await createSection(periodId, { code: "otra" });
+			await createTransaction(other.id, { sortOrder: 8 });
+			const row = await createTransaction(section.id, { sortOrder: 3 });
+
+			const response = await patchTransaction(authorization, row.id, {
+				description: "Luz",
+				sectionId: other.id
+			});
+
+			expect(response.status).toBe(200);
+			expect((response.body as TransactionBody).sortOrder).toBe(3);
+		});
+	});
+
 	describe("creating", () => {
 		it("creates a row with the defaults and persists it", async () => {
 			const { authorization, section } = await setupSection();
@@ -4769,6 +4851,37 @@ describe("POST /v1/periods/:year/:month/transactions in a series", () => {
 	});
 
 	describe("following months", () => {
+		it("puts each propagated row after the last row of its section in that month", async () => {
+			const { authorization, sectionIds } = await setupSeriesMonths();
+			const otherSection = await createSection(
+				(await periodIdOfSection(sectionIds[10])).periodId,
+				{ code: "otra" }
+			);
+			await createTransaction(sectionIds[10], { sortOrder: 0 });
+			await createTransaction(sectionIds[10], { sortOrder: 6 });
+			await createTransaction(otherSection.id, { sortOrder: 40 });
+
+			const response = await postInSeries(
+				authorization,
+				validBody(sectionIds[MONTH], {
+					sortOrder: 2,
+					recurring: true
+				}),
+				"following"
+			);
+
+			expect(response.status).toBe(201);
+			expect(
+				(await storedSeriesRows(seriesIdOf(response))).map(
+					({ month, sortOrder }) => [month, sortOrder]
+				)
+			).toEqual([
+				[9, 2],
+				[10, 7],
+				[11, 0]
+			]);
+		});
+
 		it("copies a recurring row into each following month of the user, unpaid and in the section with the same code", async () => {
 			const { authorization, sectionIds } = await setupSeriesMonths();
 
@@ -4804,7 +4917,7 @@ describe("POST /v1/periods/:year/:month/transactions in a series", () => {
 					amount: 25_990,
 					shareType: "fixed",
 					shareValue: 10_000,
-					sortOrder: 2,
+					sortOrder: 0,
 					notes: "Plan fibra",
 					paid: false,
 					paidAt: null,
@@ -7445,6 +7558,15 @@ async function startMonthWithSection(
 		authorization,
 		...(await createMonthWithSection(authorization, section))
 	};
+}
+
+async function periodIdOfSection(
+	sectionId: string
+): Promise<{ periodId: string }> {
+	return await testApp()
+		.get(DataSource)
+		.getRepository(Section)
+		.findOneByOrFail({ id: sectionId });
 }
 
 async function startRowWithItems() {

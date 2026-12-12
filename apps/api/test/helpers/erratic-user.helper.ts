@@ -33,6 +33,7 @@ export interface RowState extends Share {
 	amount: number;
 	paid: boolean;
 	paidAt: string | null;
+	sortOrder: number;
 	items: ItemState[];
 }
 
@@ -42,7 +43,6 @@ export interface ItemResponseBody extends ItemState {
 
 export interface RowResponseBody extends Omit<RowState, "items"> {
 	myShare: number;
-	sortOrder: number;
 	notes: string | null;
 	series: unknown;
 	installment: unknown;
@@ -363,7 +363,9 @@ export async function playSequence(
 
 			const rows = await expectMonthInvariants(month);
 			expect(rows).toEqual(
-				model.rows.map(state => expectedRowBody(state, month.sections))
+				inListingOrder(model.rows).map(state =>
+					expectedRowBody(state, month.sections)
+				)
 			);
 		});
 	}
@@ -528,7 +530,7 @@ export function expectedRowBody(
 		myShare: rowShareOf(row, section),
 		paid: row.paid,
 		paidAt: row.paidAt,
-		sortOrder: 0,
+		sortOrder: row.sortOrder,
 		notes: null,
 		series: null,
 		installment: null,
@@ -1092,6 +1094,7 @@ function addRow(model: MonthModel, body: Body, response: Response): RowState {
 		...EMPTY_SHARE,
 		paid: false,
 		paidAt: null,
+		sortOrder: nextSortOrderIn(model, body.sectionId),
 		items: [],
 		...rowFields(body)
 	};
@@ -1102,6 +1105,20 @@ function addRow(model: MonthModel, body: Body, response: Response): RowState {
 	model.rows.push(row);
 
 	return row;
+}
+
+function nextSortOrderIn(model: MonthModel, sectionId: unknown): number {
+	const taken = model.rows
+		.filter(row => row.sectionId === sectionId)
+		.map(({ sortOrder }) => sortOrder);
+
+	return Math.max(-1, ...taken) + 1;
+}
+
+function inListingOrder(rows: RowState[]): RowState[] {
+	return [...rows].sort(
+		(first, second) => first.sortOrder - second.sortOrder
+	);
 }
 
 function patchRow(row: RowState, body: Body, response: Response): RowState {
@@ -1207,6 +1224,7 @@ function toRowState(body: RowResponseBody): RowState {
 		shareValue: body.shareValue,
 		paid: body.paid,
 		paidAt: body.paidAt,
+		sortOrder: body.sortOrder,
 		items: body.items.map(toItemState)
 	};
 }

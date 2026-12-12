@@ -97,7 +97,7 @@ async function seedConfiguredSections(periodId: string): Promise<Section[]> {
 			name: "Arriendo",
 			description: "Departamento",
 			type: "expense",
-			sortOrder: 2,
+			sortOrder: 1,
 			countsInTotal: false,
 			shareType: "fixed",
 			shareValue: 450_000
@@ -107,7 +107,7 @@ async function seedConfiguredSections(periodId: string): Promise<Section[]> {
 			name: "Sueldo",
 			description: null,
 			type: "income",
-			sortOrder: 1,
+			sortOrder: 0,
 			countsInTotal: true,
 			shareType: "percent",
 			shareValue: 60
@@ -257,7 +257,7 @@ describe("POST /v1/periods", () => {
 					name: "Sueldo",
 					description: null,
 					type: "income",
-					sortOrder: 1,
+					sortOrder: 0,
 					countsInTotal: true,
 					shareType: "percent",
 					shareValue: 60
@@ -267,7 +267,7 @@ describe("POST /v1/periods", () => {
 					name: "Arriendo",
 					description: "Departamento",
 					type: "expense",
-					sortOrder: 2,
+					sortOrder: 1,
 					countsInTotal: false,
 					shareType: "fixed",
 					shareValue: 450_000
@@ -1067,6 +1067,189 @@ describe("POST /v1/periods with unexpected input", () => {
 			expect(response.status).toBe(201);
 			expect(await periodsOf(user.id)).toHaveLength(1);
 		});
+	});
+});
+
+describe("POST /v1/periods keeping the order of the month", () => {
+	const SAME_INSTANT = new Date("2026-09-01T12:00:00.000Z");
+	const EARLIER_INSTANT = new Date("2026-09-01T11:00:00.000Z");
+
+	function idEndingIn(sequence: number): string {
+		return `00000000-0000-4000-8000-${sequence.toString(16).padStart(12, "0")}`;
+	}
+
+	async function seedTiedMonth() {
+		const { user, authorization } = await createUserWithSession();
+		const period = await createPeriod(user.id, 2026, 9);
+		const tiedSection = async (sequence: number, code: string) =>
+			await createSection(period.id, {
+				id: idEndingIn(sequence),
+				code,
+				sortOrder: 0,
+				createdAt: SAME_INSTANT
+			});
+		const hogar = await tiedSection(3, "hogar");
+		await tiedSection(1, "sueldo");
+		await tiedSection(4, "ahorro");
+		await tiedSection(2, "deudas");
+		await createSection(period.id, {
+			id: idEndingIn(9),
+			code: "primera",
+			sortOrder: 0,
+			createdAt: EARLIER_INSTANT
+		});
+
+		const tiedRow = async (
+			sequence: number,
+			description: string,
+			createdAt: Date = SAME_INSTANT
+		) => {
+			const series = await createSeries(user.id);
+			await createTransaction(hogar.id, {
+				id: idEndingIn(sequence),
+				seriesId: series.id,
+				description,
+				sortOrder: 0,
+				createdAt
+			});
+		};
+		await tiedRow(15, "Gas");
+		await tiedRow(11, "Luz");
+		await tiedRow(14, "Internet");
+		await tiedRow(12, "Agua");
+		await tiedRow(13, "Arriendo");
+		await tiedRow(19, "Condominio", EARLIER_INSTANT);
+
+		return { authorization };
+	}
+
+	async function listed<Body>(
+		authorization: string,
+		month: number,
+		resource: "sections" | "transactions"
+	): Promise<Body[]> {
+		const response = await api()
+			.get(`${PERIODS_PATH}/2026/${month}/${resource}`)
+			.set("Authorization", authorization);
+		expect(response.status).toBe(200);
+
+		return response.body as Body[];
+	}
+
+	async function orderOfMonth(authorization: string, month: number) {
+		const sections = await listed<{ code: string }>(
+			authorization,
+			month,
+			"sections"
+		);
+		const rows = await listed<{ description: string }>(
+			authorization,
+			month,
+			"transactions"
+		);
+
+		return {
+			sections: sections.map(({ code }) => code),
+			rows: rows.map(({ description }) => description)
+		};
+	}
+
+	async function positionsOfMonth(authorization: string, month: number) {
+		const sections = await listed<{ sortOrder: number }>(
+			authorization,
+			month,
+			"sections"
+		);
+		const rows = await listed<{ sortOrder: number }>(
+			authorization,
+			month,
+			"transactions"
+		);
+
+		return {
+			sections: sections.map(({ sortOrder }) => sortOrder),
+			rows: rows.map(({ sortOrder }) => sortOrder)
+		};
+	}
+
+	const TIED_ORDER = {
+		sections: ["primera", "sueldo", "deudas", "hogar", "ahorro"],
+		rows: ["Condominio", "Luz", "Agua", "Arriendo", "Internet", "Gas"]
+	};
+
+	it("copies a month with tied sections and rows in the same order, numbered from zero", async () => {
+		const { authorization } = await seedTiedMonth();
+		await expect(orderOfMonth(authorization, 9)).resolves.toEqual(
+			TIED_ORDER
+		);
+
+		const response = await create(authorization, {
+			year: 2026,
+			month: 10
+		});
+
+		expect(response.status).toBe(201);
+		await expect(orderOfMonth(authorization, 10)).resolves.toEqual(
+			TIED_ORDER
+		);
+		await expect(positionsOfMonth(authorization, 10)).resolves.toEqual({
+			sections: [0, 1, 2, 3, 4],
+			rows: [0, 1, 2, 3, 4, 5]
+		});
+	});
+
+	it("keeps the order through a chain of three months", async () => {
+		const { authorization } = await seedTiedMonth();
+
+		for (const month of [10, 11, 12]) {
+			const response = await create(authorization, { year: 2026, month });
+			expect(response.status).toBe(201);
+			await expect(orderOfMonth(authorization, month)).resolves.toEqual(
+				TIED_ORDER
+			);
+		}
+	});
+
+	it("numbers the copied rows from zero in each section", async () => {
+		const { user, authorization } = await createUserWithSession();
+		const period = await createPeriod(user.id, 2026, 9);
+		const hogar = await createSection(period.id, {
+			code: "hogar",
+			sortOrder: 0
+		});
+		const deudas = await createSection(period.id, {
+			code: "deudas",
+			sortOrder: 1
+		});
+		for (const [section, description, sortOrder] of [
+			[hogar, "Luz", 8],
+			[deudas, "Cuota", 5],
+			[hogar, "Arriendo", 2]
+		] as const) {
+			const series = await createSeries(user.id);
+			await createTransaction(section.id, {
+				seriesId: series.id,
+				description,
+				sortOrder
+			});
+		}
+
+		await create(authorization, { year: 2026, month: 10 });
+
+		const rows = await listed<{ description: string; sortOrder: number }>(
+			authorization,
+			10,
+			"transactions"
+		);
+		expect(
+			rows
+				.map(({ description, sortOrder }) => [description, sortOrder])
+				.sort()
+		).toEqual([
+			["Arriendo", 0],
+			["Cuota", 0],
+			["Luz", 1]
+		]);
 	});
 });
 
@@ -1980,7 +2163,7 @@ describe("POST /v1/periods carrying the series", () => {
 			amount: 950_000,
 			shareType: "fixed",
 			shareValue: 400_000,
-			sortOrder: 3,
+			sortOrder: 0,
 			notes: "Depto de Providencia",
 			paid: false,
 			paidAt: null,

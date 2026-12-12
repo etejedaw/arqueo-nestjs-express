@@ -680,6 +680,66 @@ describe("POST /v1/periods/:year/:month/sections", () => {
 		});
 	});
 
+	describe("position in the month", () => {
+		async function postedSortOrder(
+			authorization: string,
+			overrides: Record<string, unknown> = {}
+		): Promise<number> {
+			const response = await postSection(
+				authorization,
+				validBody(overrides)
+			);
+			expect(response.status).toBe(201);
+
+			return (response.body as SectionBody).sortOrder;
+		}
+
+		it("puts the sections without sortOrder one after another, starting at zero", async () => {
+			const { authorization } = await setupMonth();
+
+			for (const name of ["Sueldo", "Hogar", "Ahorro"])
+				await postedSortOrder(authorization, { name });
+
+			const listed = await getSections(authorization);
+			expect(
+				(listed.body as SectionBody[]).map(({ name, sortOrder }) => [
+					name,
+					sortOrder
+				])
+			).toEqual([
+				["Sueldo", 0],
+				["Hogar", 1],
+				["Ahorro", 2]
+			]);
+		});
+
+		it("counts only the sections of its month", async () => {
+			const { user, authorization, periodId } = await setupMonth();
+			const other = await createPeriod(user.id, YEAR, MONTH + 1);
+			await createSection(periodId, { sortOrder: 5 });
+			await createSection(periodId, { sortOrder: 2 });
+			await createSection(other.id, { sortOrder: 90 });
+
+			await expect(postedSortOrder(authorization)).resolves.toBe(6);
+		});
+
+		it("keeps a given sortOrder", async () => {
+			const { authorization, periodId } = await setupMonth();
+			await createSection(periodId, { sortOrder: 5 });
+
+			await expect(
+				postedSortOrder(authorization, { sortOrder: 0 })
+			).resolves.toBe(0);
+		});
+
+		it("stays at the largest sortOrder when the month already reached it", async () => {
+			const { authorization, periodId } = await setupMonth();
+			await createSection(periodId, { sortOrder: MAX_INT });
+
+			await expect(postedSortOrder(authorization)).resolves.toBe(MAX_INT);
+		});
+	});
+
 	describe("code", () => {
 		it("builds the slug from a name with accents, uppercase and symbols", async () => {
 			const { authorization } = await setupMonth();

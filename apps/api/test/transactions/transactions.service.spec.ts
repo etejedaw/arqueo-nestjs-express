@@ -147,6 +147,7 @@ function createManagerMock() {
 		findOne: jest.fn(() => Promise.resolve<unknown>(SECTION)),
 		findOneOrFail: jest.fn(() => Promise.resolve<unknown>(SECTION)),
 		exists: jest.fn(() => Promise.resolve(false)),
+		maximum: jest.fn(() => Promise.resolve<number | null>(null)),
 		create: jest.fn((entity: new () => object, data: object) =>
 			Object.assign(new entity(), data)
 		),
@@ -455,6 +456,7 @@ describe("TransactionsService", () => {
 
 			expect(manager.create).toHaveBeenCalledWith(Transaction, {
 				...input,
+				sortOrder: 0,
 				shareType: null,
 				shareValue: null,
 				notes: null,
@@ -463,6 +465,29 @@ describe("TransactionsService", () => {
 				installmentNumber: null
 			});
 			expect(savedTransaction()).toBeInstanceOf(Transaction);
+		});
+
+		it("puts a row without sort order after the last one of its section", async () => {
+			givenStored();
+			manager.maximum.mockResolvedValue(4);
+
+			await service.create(PERIOD, input);
+
+			expect(manager.maximum).toHaveBeenCalledWith(
+				Transaction,
+				"sortOrder",
+				{ sectionId: SECTION_ID }
+			);
+			expect(savedTransaction().sortOrder).toBe(5);
+		});
+
+		it("keeps the given sort order without reading the last one", async () => {
+			givenStored();
+
+			await service.create(PERIOD, { ...input, sortOrder: 0 });
+
+			expect(savedTransaction().sortOrder).toBe(0);
+			expect(manager.maximum).not.toHaveBeenCalled();
 		});
 
 		it("rereads the inserted row within the month in the same transaction", async () => {
