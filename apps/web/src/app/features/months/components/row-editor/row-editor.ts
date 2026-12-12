@@ -44,7 +44,11 @@ import {
 	UiSwitch,
 	UiTextarea
 } from "../../../../shared/ui";
-import { parseAmountText, parseCountText } from "../../amount-text";
+import {
+	formatAmountText,
+	parseAmountText,
+	parseCountText
+} from "../../amount-text";
 import {
 	DESCRIPTION_MAX_LENGTH,
 	lacksLetterOrDigit
@@ -494,7 +498,7 @@ export class RowEditor {
 		this.itemBusy.set(false);
 		this.changed = true;
 		this.row.set(updated);
-		this.rowForm.amount().value.set(String(updated.amount));
+		this.rowForm.amount().value.set(formatAmountText(updated.amount));
 		this.editedItem.set(null);
 	}
 

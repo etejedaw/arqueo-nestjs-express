@@ -4,7 +4,11 @@ import {
 	type Transaction,
 	type UpdateTransactionBody
 } from "../../../../core/models";
-import { parseAmountText, parseCountText } from "../../amount-text";
+import {
+	formatAmountText,
+	parseAmountText,
+	parseCountText
+} from "../../amount-text";
 import { shareBody } from "../../share-choice";
 import {
 	type RowEditorData,
@@ -28,7 +32,7 @@ export function initialRowModel(data: RowEditorData): RowFormModel {
 	const row = data.row;
 	if (row) {
 		return {
-			amount: String(row.amount),
+			amount: formatAmountText(row.amount),
 			description: row.description,
 			sectionId: row.sectionId,
 			shareMode: row.shareType ?? "section",

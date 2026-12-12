@@ -34,7 +34,7 @@ import {
 	UiSegmentedControl,
 	type UiSegmentedOption
 } from "../../../../shared/ui";
-import { parseAmountText } from "../../amount-text";
+import { formatAmountText, parseAmountText } from "../../amount-text";
 import {
 	DESCRIPTION_MAX_LENGTH,
 	lacksLetterOrDigit
@@ -70,7 +70,7 @@ function modelFrom(
 	}
 	return {
 		description: item.description,
-		amount: String(item.amount),
+		amount: formatAmountText(item.amount),
 		date: item.date,
 		split: item.shareType ?? "none",
 		splitValue: item.shareValue === null ? "" : String(item.shareValue)

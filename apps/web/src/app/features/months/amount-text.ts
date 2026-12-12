@@ -10,6 +10,13 @@ export function parseAmountText(text: string): number | null {
 	return Number.isSafeInteger(value) ? value : null;
 }
 
+// digits followed by a multiple of three digits, like the gap in "650|000"
+const THOUSANDS_GAP = /\B(?=(\d{3})+(?!\d))/g;
+
+export function formatAmountText(value: number): string {
+	return String(value).replace(THOUSANDS_GAP, ".");
+}
+
 export function parseCountText(text: string): number | null {
 	const compact = text.trim();
 	if (!/^\d+$/.test(compact)) {

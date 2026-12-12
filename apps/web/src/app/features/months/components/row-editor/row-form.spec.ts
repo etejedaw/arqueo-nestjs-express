@@ -46,7 +46,7 @@ describe("row form", () => {
 		);
 
 		expect(model).toMatchObject({
-			amount: "650000",
+			amount: "650.000",
 			description: "Arriendo",
 			shareMode: "fixed",
 			shareValue: "200000",
