@@ -44,7 +44,7 @@ docs: |-
 
   Crea una fila en un mes, dentro de una de sus secciones. Una fila nace sin ítems: se le agregan con `Create Transaction Item`.
 
-  Con `recurring: true` la fila nace en una serie recurrente nueva, y con `installment` en una serie de cuotas nueva. Si no viene `recurring`, la fila toma el `recurringByDefault` de su sección: en una sección que lo tiene en `true`, nace recurrente. Con `scope=following` la fila se crea también en cada mes siguiente que ya existe, en la sección con el mismo código, sin pagar y sin ítems; en una cuota, con el número que le toca por la distancia en meses, hasta el total.
+  Con `recurring: true` la fila nace en una serie recurrente nueva, y con `installment` en una serie de cuotas nueva. Si no viene `recurring`, la fila toma el `recurringByDefault` de su sección: en una sección que lo tiene en `true`, nace recurrente. Con `scope=following` la fila se crea también en cada mes siguiente que ya existe, en la sección con el mismo código, sin pagar y sin ítems; en una cuota, con el número que le toca por la distancia en meses, hasta el total. En cada uno de esos meses la fila va al final de su sección, sea cual sea el `sortOrder` de la fila creada.
 
   **Auth:** Bearer token
 
@@ -81,7 +81,7 @@ docs: |-
   - `shareValue` (int de 0 a `Number.MAX_SAFE_INTEGER` | `null`, opcional) — `null` junto con `shareType`; con `percent` va de 0 a 100.
   - `paid` (boolean, opcional, por defecto `false`) — con `true` el servidor guarda en `paidAt` el momento de la creación.
   - `notes` (string | `null`, opcional) — con trim, máximo 2000 caracteres.
-  - `sortOrder` (int de 0 a 2147483647, opcional, por defecto 0).
+  - `sortOrder` (int de 0 a 2147483647, opcional). Si no viene, la fila va al final de su sección en ese mes: el `sortOrder` más alto de sus filas más 1, o 0 si la sección está vacía, sin pasar de 2147483647.
   - `recurring` (boolean, opcional) — con `true` la fila nace en una serie recurrente nueva y con `false` sin serie, aunque la sección sea recurrente por defecto. Si no viene, vale el `recurringByDefault` de la sección (ver `Create Section`). `recurring: true` no se combina con `installment`; si llega `installment` sin `recurring`, la cuota manda sobre el default de la sección.
   - `installment` (`{ number, total }`, opcional) — la fila nace en una serie de cuotas nueva con ese total, como la cuota `number`. Ambos enteros, `1 ≤ number ≤ total ≤ 2147483647`, sin otras claves; se puede partir en una cuota intermedia (`{ "number": 7, "total": 8 }`). Si `number` es el total, la serie nace cerrada.
   - `paidAt`, `seriesId` e `installmentNumber` no se reciben: los pone el servidor. La serie la crea siempre el servidor.

@@ -66,7 +66,7 @@ docs: |-
   - `name` (string, obligatorio).
   - `type` (`income` | `expense`, obligatorio).
   - `description` (string, opcional).
-  - `sortOrder` (int ≥ 0, opcional).
+  - `sortOrder` (int de 0 a 2147483647, opcional). Si no viene, la sección va al final del mes: el `sortOrder` más alto de sus secciones más 1, o 0 si el mes no tiene ninguna, sin pasar de 2147483647.
   - `countsInTotal` (boolean, opcional, por defecto `true`).
   - `recurringByDefault` (boolean, opcional, por defecto `false`): los movimientos nuevos de la sección nacen como recurrentes.
   - `shareType` (`percent` | `fixed`, opcional, por defecto `percent`).
