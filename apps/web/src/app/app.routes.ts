@@ -2,6 +2,11 @@ import { type Routes } from "@angular/router";
 
 import { authGuard } from "./core/guards/auth.guard";
 import { guestGuard } from "./core/guards/guest.guard";
+import {
+	isMonthPath,
+	monthTitle,
+	redirectToCurrentMonth
+} from "./features/months/month-route";
 
 export const routes: Routes = [
 	{
@@ -19,9 +24,16 @@ export const routes: Routes = [
 			{
 				path: "",
 				pathMatch: "full",
-				title: "Inicio · Arqueo",
+				redirectTo: redirectToCurrentMonth
+			},
+			{
+				path: "months/:year/:month",
+				canMatch: [isMonthPath],
+				title: monthTitle,
 				loadComponent: () =>
-					import("./features/home/home").then(m => m.Home)
+					import("./features/months/month-page/month-page").then(
+						m => m.MonthPage
+					)
 			},
 			{
 				path: "403",
