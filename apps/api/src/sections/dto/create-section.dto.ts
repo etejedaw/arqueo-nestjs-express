@@ -5,6 +5,7 @@ import {
 	IsNotEmpty,
 	IsOptional,
 	IsString,
+	IsUUID,
 	Matches,
 	Max,
 	MaxLength,
@@ -58,6 +59,8 @@ export class CreateSectionDto {
 	@IsInt()
 	@ValidateIf(isDefined)
 	readonly shareValue?: number;
+
+	@IsUUID() @IsOptional() readonly defaultContactId?: string | null;
 
 	@Matches(SECTION_CODE_PATTERN)
 	@MaxLength(80)

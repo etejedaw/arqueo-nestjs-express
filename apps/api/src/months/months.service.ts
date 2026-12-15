@@ -37,6 +37,7 @@ export class MonthsService {
 			);
 			if (source) {
 				await this.sectionsService.copyToPeriod(
+					userId,
 					source.id,
 					period.id,
 					manager

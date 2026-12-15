@@ -14,4 +14,5 @@ export class SectionResponse {
 	@Expose() readonly recurringByDefault: boolean;
 	@Expose() readonly shareType: ShareType;
 	@Expose() readonly shareValue: number;
+	@Expose() readonly defaultContactId: string | null;
 }

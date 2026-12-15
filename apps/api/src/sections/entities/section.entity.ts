@@ -2,6 +2,7 @@ import {
 	Column,
 	CreateDateColumn,
 	Entity,
+	Index,
 	JoinColumn,
 	ManyToOne,
 	PrimaryGeneratedColumn,
@@ -40,6 +41,15 @@ export class Section {
 	})
 	shareType: ShareType;
 	@Column({ type: "bigint", default: 100 }) shareValue: number;
+
+	@Index()
+	@Column({ type: "uuid", nullable: true })
+	defaultContactId: string | null;
+
+	@ManyToOne("Contact", { deferrable: "INITIALLY DEFERRED" })
+	@JoinColumn()
+	defaultContact: unknown;
+
 	@CreateDateColumn({ type: "timestamptz" }) createdAt: Date;
 	@UpdateDateColumn({ type: "timestamptz" }) updatedAt: Date;
 }

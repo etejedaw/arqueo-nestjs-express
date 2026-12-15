@@ -80,6 +80,7 @@ export class SectionsController {
 	): Promise<Section> {
 		const period = await this.periodsService.findOne(user.id, year, month);
 		return await this.sectionsService.update(
+			user.id,
 			period.id,
 			id,
 			updateSectionDto

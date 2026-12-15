@@ -1,6 +1,8 @@
 import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 
+import { ContactNotFoundError } from "../../src/contacts/contacts.errors";
+import { ContactsService } from "../../src/contacts/contacts.service";
 import { PeriodsService } from "../../src/periods/periods.service";
 import { Section } from "../../src/sections/entities/section.entity";
 import {
@@ -14,6 +16,8 @@ import { SectionsService } from "../../src/sections/sections.service";
 const USER_ID = "3f1c2a9e-6b1d-4c3e-9a7f-2d5e8b0c4a11";
 const PERIOD_ID = "7a1d5c2e-0b3f-4e8a-9c64-1f2d3e4a5b6c";
 const OTHER_PERIOD_ID = "9b2e6d3f-1c40-4f9b-8d75-2a3e4f5b6c7d";
+const CONTACT_ID = "aa11bb22-cc33-4d44-8e55-ff6677889900";
+const OTHER_CONTACT_ID = "bb22cc33-dd44-4e55-8f66-778899001122";
 const SECTION_ID = "c4d5e6f7-a8b9-4c0d-8e1f-2a3b4c5d6e7f";
 const YEAR = 2026;
 const MONTH = 9;
@@ -109,6 +113,8 @@ function createRepositoryMock() {
 		remove: jest.fn(
 			(entity: Section) => repository.remove(entity) as unknown
 		),
+		getRepository: jest.fn(() => repository),
+		save: jest.fn((entity: unknown) => repository.save(entity)),
 		createQueryBuilder: jest.fn((entity?: unknown) =>
 			entity
 				? (repository.createQueryBuilder() as unknown)
@@ -127,6 +133,10 @@ describe("SectionsService", () => {
 	let service: SectionsService;
 	let repository: ReturnType<typeof createRepositoryMock>;
 	let periodsService: { findOneForShare: jest.Mock };
+	let contactsService: {
+		findActiveForShare: jest.Mock;
+		lockAssignable: jest.Mock;
+	};
 
 	beforeEach(async () => {
 		repository = createRepositoryMock();
@@ -134,11 +144,17 @@ describe("SectionsService", () => {
 			findOneForShare: jest.fn().mockResolvedValue({ id: PERIOD_ID })
 		};
 
+		contactsService = {
+			findActiveForShare: jest.fn().mockResolvedValue([]),
+			lockAssignable: jest.fn().mockResolvedValue({ id: CONTACT_ID })
+		};
+
 		const moduleRef = await Test.createTestingModule({
 			providers: [
 				SectionsService,
 				{ provide: getRepositoryToken(Section), useValue: repository },
-				{ provide: PeriodsService, useValue: periodsService }
+				{ provide: PeriodsService, useValue: periodsService },
+				{ provide: ContactsService, useValue: contactsService }
 			]
 		}).compile();
 
@@ -436,9 +452,14 @@ describe("SectionsService", () => {
 		it("does not change the code when renaming", async () => {
 			repository.findOne.mockResolvedValue(buildSection());
 
-			const section = await service.update(PERIOD_ID, SECTION_ID, {
-				name: "Gastos del hogar"
-			});
+			const section = await service.update(
+				USER_ID,
+				PERIOD_ID,
+				SECTION_ID,
+				{
+					name: "Gastos del hogar"
+				}
+			);
 
 			expect(section.name).toBe("Gastos del hogar");
 			expect(section.code).toBe("egresos-hogar");
@@ -451,7 +472,9 @@ describe("SectionsService", () => {
 			);
 
 			await expect(
-				service.update(PERIOD_ID, SECTION_ID, { shareType: "percent" })
+				service.update(USER_ID, PERIOD_ID, SECTION_ID, {
+					shareType: "percent"
+				})
 			).rejects.toBeInstanceOf(InvalidShareError);
 			expect(repository.save).not.toHaveBeenCalled();
 		});
@@ -460,8 +483,58 @@ describe("SectionsService", () => {
 			repository.findOne.mockResolvedValue(null);
 
 			await expect(
-				service.update(PERIOD_ID, SECTION_ID, { name: "Otro" })
+				service.update(USER_ID, PERIOD_ID, SECTION_ID, { name: "Otro" })
 			).rejects.toBeInstanceOf(SectionNotFoundError);
+		});
+	});
+
+	describe("default contact", () => {
+		it("locks the contact when the section takes a new one", async () => {
+			repository.findOne.mockResolvedValue(buildSection());
+
+			const section = await service.update(
+				USER_ID,
+				PERIOD_ID,
+				SECTION_ID,
+				{ defaultContactId: CONTACT_ID }
+			);
+
+			expect(section.defaultContactId).toBe(CONTACT_ID);
+			expect(contactsService.lockAssignable).toHaveBeenCalledWith(
+				repository.manager,
+				USER_ID,
+				CONTACT_ID
+			);
+		});
+
+		it.each([CONTACT_ID, null, undefined])(
+			"does not check the contact when it receives %p and already had it",
+			async defaultContactId => {
+				repository.findOne.mockResolvedValue(
+					buildSection({ defaultContactId: CONTACT_ID })
+				);
+
+				await service.update(USER_ID, PERIOD_ID, SECTION_ID, {
+					defaultContactId
+				});
+
+				expect(contactsService.lockAssignable).not.toHaveBeenCalled();
+				expect(repository.save).toHaveBeenCalledTimes(1);
+			}
+		);
+
+		it("saves nothing when the contact cannot be assigned", async () => {
+			repository.findOne.mockResolvedValue(buildSection());
+			contactsService.lockAssignable.mockRejectedValue(
+				new ContactNotFoundError(CONTACT_ID)
+			);
+
+			await expect(
+				service.update(USER_ID, PERIOD_ID, SECTION_ID, {
+					defaultContactId: CONTACT_ID
+				})
+			).rejects.toBeInstanceOf(ContactNotFoundError);
+			expect(repository.save).not.toHaveBeenCalled();
 		});
 	});
 
@@ -522,10 +595,15 @@ describe("SectionsService", () => {
 			shareValue: 5000
 		});
 
-		it("copies the sections without their rows using its own repository", async () => {
+		it("copies the sections without their rows", async () => {
 			repository.find.mockResolvedValue([source]);
 
-			await service.copyToPeriod(PERIOD_ID, OTHER_PERIOD_ID);
+			await service.copyToPeriod(
+				USER_ID,
+				PERIOD_ID,
+				OTHER_PERIOD_ID,
+				repository.manager as never
+			);
 
 			expect(repository.find).toHaveBeenCalledWith({
 				where: { periodId: PERIOD_ID },
@@ -542,7 +620,8 @@ describe("SectionsService", () => {
 					countsInTotal: false,
 					recurringByDefault: true,
 					shareType: "fixed",
-					shareValue: 5000
+					shareValue: 5000,
+					defaultContactId: null
 				})
 			]);
 			const [[copies]] = repository.save.mock.calls as [[Section[]]];
@@ -556,7 +635,12 @@ describe("SectionsService", () => {
 				buildSection({ code: "ahorro", sortOrder: 9 })
 			]);
 
-			await service.copyToPeriod(PERIOD_ID, OTHER_PERIOD_ID);
+			await service.copyToPeriod(
+				USER_ID,
+				PERIOD_ID,
+				OTHER_PERIOD_ID,
+				repository.manager as never
+			);
 
 			const [[copies]] = repository.save.mock.calls as [[Section[]]];
 			expect(
@@ -568,6 +652,33 @@ describe("SectionsService", () => {
 			]);
 		});
 
+		it("keeps the default contact only while it is active", async () => {
+			repository.find.mockResolvedValue([
+				buildSection({ defaultContactId: CONTACT_ID }),
+				buildSection({ defaultContactId: OTHER_CONTACT_ID })
+			]);
+			contactsService.findActiveForShare.mockResolvedValue([
+				{ id: CONTACT_ID }
+			]);
+
+			await service.copyToPeriod(
+				USER_ID,
+				PERIOD_ID,
+				OTHER_PERIOD_ID,
+				repository.manager as never
+			);
+
+			expect(contactsService.findActiveForShare).toHaveBeenCalledWith(
+				repository.manager,
+				USER_ID,
+				[CONTACT_ID, OTHER_CONTACT_ID]
+			);
+			const [[copies]] = repository.save.mock.calls as [[Section[]]];
+			expect(
+				copies.map(({ defaultContactId }) => defaultContactId)
+			).toEqual([CONTACT_ID, null]);
+		});
+
 		it("uses the repository of the given manager", async () => {
 			const managerRepository = createRepositoryMock();
 			managerRepository.find.mockResolvedValue([source]);
@@ -576,6 +687,7 @@ describe("SectionsService", () => {
 			};
 
 			await service.copyToPeriod(
+				USER_ID,
 				PERIOD_ID,
 				OTHER_PERIOD_ID,
 				manager as never

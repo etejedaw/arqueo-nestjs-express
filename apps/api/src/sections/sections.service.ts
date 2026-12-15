@@ -8,6 +8,7 @@ import {
 } from "typeorm";
 
 import { sortOrderAfter } from "../common/sorting/sort-order-after";
+import { ContactsService } from "../contacts/contacts.service";
 import { PeriodsService } from "../periods/periods.service";
 import { CreateSectionDto } from "./dto/create-section.dto";
 import { UpdateSectionDto } from "./dto/update-section.dto";
@@ -38,7 +39,8 @@ export class SectionsService {
 	constructor(
 		@InjectRepository(Section)
 		private readonly sectionsRepository: Repository<Section>,
-		private readonly periodsService: PeriodsService
+		private readonly periodsService: PeriodsService,
+		private readonly contactsService: ContactsService
 	) {}
 
 	async findAllByPeriod(
@@ -73,6 +75,12 @@ export class SectionsService {
 
 		return await this.sectionsRepository.manager.transaction(
 			async manager => {
+				if (createSectionDto.defaultContactId)
+					await this.contactsService.lockAssignable(
+						manager,
+						userId,
+						createSectionDto.defaultContactId
+					);
 				const period = await this.periodsService.findOneForShare(
 					userId,
 					year,
@@ -90,15 +98,31 @@ export class SectionsService {
 	}
 
 	async update(
+		userId: string,
 		periodId: string,
 		id: string,
 		updateSectionDto: UpdateSectionDto
 	): Promise<Section> {
 		const section = await this.findOne(periodId, id);
+		const { defaultContactId } = updateSectionDto;
+		const assignsContact =
+			!!defaultContactId && defaultContactId !== section.defaultContactId;
 		this.sectionsRepository.merge(section, updateSectionDto);
 		this.assertValidShare(section.shareType, section.shareValue);
 
-		return await this.sectionsRepository.save(section);
+		if (!assignsContact) return await this.sectionsRepository.save(section);
+
+		return await this.sectionsRepository.manager.transaction(
+			async manager => {
+				await this.contactsService.lockAssignable(
+					manager,
+					userId,
+					defaultContactId
+				);
+
+				return await manager.save(section);
+			}
+		);
 	}
 
 	async remove(periodId: string, id: string): Promise<void> {
@@ -119,17 +143,22 @@ export class SectionsService {
 	}
 
 	async copyToPeriod(
+		userId: string,
 		fromPeriodId: string,
 		toPeriodId: string,
-		manager?: EntityManager
+		manager: EntityManager
 	): Promise<void> {
-		const repository = manager
-			? manager.getRepository(Section)
-			: this.sectionsRepository;
+		const repository = manager.getRepository(Section);
 		const sections = await repository.find({
 			where: { periodId: fromPeriodId },
 			order: SECTION_ORDER
 		});
+		const activeContacts = await this.contactsService.findActiveForShare(
+			manager,
+			userId,
+			sections.flatMap(({ defaultContactId }) => defaultContactId ?? [])
+		);
+		const activeContactIds = new Set(activeContacts.map(({ id }) => id));
 		const copies = sections.map((section, sortOrder) =>
 			repository.create({
 				periodId: toPeriodId,
@@ -141,7 +170,12 @@ export class SectionsService {
 				countsInTotal: section.countsInTotal,
 				recurringByDefault: section.recurringByDefault,
 				shareType: section.shareType,
-				shareValue: section.shareValue
+				shareValue: section.shareValue,
+				defaultContactId:
+					section.defaultContactId !== null &&
+					activeContactIds.has(section.defaultContactId)
+						? section.defaultContactId
+						: null
 			})
 		);
 
@@ -186,6 +220,7 @@ export class SectionsService {
 			const section = manager.create(Section, {
 				...fields,
 				description: fields.description ?? null,
+				defaultContactId: fields.defaultContactId ?? null,
 				sortOrder,
 				code,
 				periodId

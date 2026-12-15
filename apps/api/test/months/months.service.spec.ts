@@ -173,6 +173,7 @@ describe("MonthsService", () => {
 			manager
 		);
 		expect(sectionsService.copyToPeriod).toHaveBeenCalledWith(
+			USER_ID,
 			SOURCE.id,
 			CREATED.id,
 			manager

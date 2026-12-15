@@ -83,6 +83,7 @@ describe("SectionsController", () => {
 
 		expect(periodsService.findOne).toHaveBeenCalledWith(USER.id, 2026, 6);
 		expect(sectionsService.update).toHaveBeenCalledWith(
+			USER.id,
 			PERIOD.id,
 			SECTION_ID,
 			dto
