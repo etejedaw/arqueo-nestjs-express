@@ -16,6 +16,7 @@ import { ScheduleModule } from "@nestjs/schedule";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { TypeOrmModule } from "@nestjs/typeorm";
 
+import { AdjustmentsModule } from "./adjustments/adjustments.module";
 import { AdminModule } from "./admin/admin.module";
 import { AuthModule } from "./auth/auth.module";
 import appConfig from "./common/config/app.config";
@@ -25,6 +26,8 @@ import databaseConfig from "./common/config/database.config";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { JsonContentTypeMiddleware } from "./common/middleware/json-content-type.middleware";
 import { RequestValidationPipe } from "./common/pipes/request-validation.pipe";
+import { ContactSummariesModule } from "./contact-summaries/contact-summaries.module";
+import { ContactsModule } from "./contacts/contacts.module";
 import { MonthsModule } from "./months/months.module";
 import { PeriodsModule } from "./periods/periods.module";
 import { SectionsModule } from "./sections/sections.module";
@@ -45,7 +48,10 @@ import { UsersModule } from "./users/users.module";
 		PeriodsModule,
 		SectionsModule,
 		TransactionsModule,
-		MonthsModule
+		MonthsModule,
+		ContactsModule,
+		ContactSummariesModule,
+		AdjustmentsModule
 	],
 	controllers: [],
 	providers: [
