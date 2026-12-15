@@ -4,6 +4,7 @@ import { FILTER_CATCH_EXCEPTIONS } from "@nestjs/common/constants";
 import { DomainError } from "../../src/common/errors/domain.error";
 import {
 	InstallmentAlreadySetError,
+	InvalidDebtorError,
 	InvalidShareError,
 	TransactionAlreadyInSeriesError,
 	TransactionAmountFromItemsError,
@@ -107,6 +108,26 @@ describe("transactions errors", () => {
 		});
 	});
 
+	it("answers an invalid debtor as a validation error on its field", () => {
+		const { status, json } = catchWith(
+			new TransactionsErrorsFilter(),
+			new InvalidDebtorError("Can only be set on an installment")
+		);
+
+		expect(status).toHaveBeenCalledWith(422);
+		expect(json).toHaveBeenCalledWith({
+			statusCode: 422,
+			code: "VALIDATION_FAILED",
+			message: "Check the data you entered",
+			details: [
+				{
+					field: "debtor",
+					messages: ["Can only be set on an installment"]
+				}
+			]
+		});
+	});
+
 	it("catches exactly the errors of the transactions module", () => {
 		expect(
 			Reflect.getMetadata(
@@ -120,6 +141,7 @@ describe("transactions errors", () => {
 			TransactionAmountOutOfRangeError,
 			TransactionShareOutOfRangeError,
 			InvalidShareError,
+			InvalidDebtorError,
 			InstallmentAlreadySetError,
 			TransactionAlreadyInSeriesError
 		]);

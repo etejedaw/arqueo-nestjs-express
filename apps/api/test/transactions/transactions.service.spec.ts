@@ -1,14 +1,20 @@
 import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 
+import { ContactNotFoundError } from "../../src/contacts/contacts.errors";
+import { ContactsService } from "../../src/contacts/contacts.service";
 import { SectionsService } from "../../src/sections/sections.service";
 import { Transaction } from "../../src/transactions/entities/transaction.entity";
 import { TransactionItem } from "../../src/transactions/entities/transaction-item.entity";
 import type { TransactionSection } from "../../src/transactions/interfaces/transaction-section.interface";
 import { TransactionSeries } from "../../src/transactions/series/entities/transaction-series.entity";
+import type { LockedSeries } from "../../src/transactions/series/interfaces/locked-series.interface";
 import { SeriesService } from "../../src/transactions/series/series.service";
+import { SplitsService } from "../../src/transactions/splits/splits.service";
+import { TransactionDebtorsService } from "../../src/transactions/transaction-debtors.service";
 import {
 	InstallmentAlreadySetError,
+	InvalidDebtorError,
 	InvalidShareError,
 	TransactionAlreadyInSeriesError,
 	TransactionAmountFromItemsError,
@@ -40,6 +46,16 @@ const OCTOBER = {
 	month: 10
 };
 const PROPAGATION = { applied: [{ year: 2026, month: 10 }], skipped: [] };
+const DEBTOR_PROPAGATION = {
+	applied: [{ year: 2026, month: 11 }],
+	skipped: []
+};
+const CONTACT_ID = "aa11bb22-cc33-4d44-8e55-ff6677889900";
+const DEBTOR = {
+	contactId: CONTACT_ID,
+	amount: 210_000,
+	sectionId: OTHER_SECTION_ID
+};
 const NEW_SERIES = buildSeries({
 	id: "aa0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d"
 });
@@ -55,10 +71,15 @@ function buildSeries(overrides: Partial<TransactionSeries>): TransactionSeries {
 	});
 }
 
+function lockedSeries(series: TransactionSeries): LockedSeries {
+	return { series, debtorSeries: null };
+}
+
 const SECTION: TransactionSection = {
 	id: SECTION_ID,
 	periodId: PERIOD_ID,
 	code: "hogar",
+	type: "expense",
 	shareType: "percent",
 	shareValue: 50,
 	recurringByDefault: false
@@ -77,6 +98,7 @@ function buildTransaction(overrides: Partial<Transaction> = {}): Transaction {
 		paidAt: null,
 		sortOrder: 0,
 		notes: null,
+		contactId: null,
 		items: [],
 		createdAt: TIMESTAMP,
 		updatedAt: TIMESTAMP,
@@ -173,6 +195,12 @@ describe("TransactionsService", () => {
 	let service: TransactionsService;
 	let manager: ReturnType<typeof createManagerMock>;
 	let sectionsService: { findOne: jest.Mock };
+	let splitsService: { findAll: jest.Mock; replace: jest.Mock };
+	let debtorsService: Record<
+		"assign" | "remove" | "cutFollowing" | "cutFrom",
+		jest.Mock
+	>;
+	let contactsService: { lockAssignable: jest.Mock };
 	let seriesService: Record<
 		| "carryIntoPeriod"
 		| "create"
@@ -189,6 +217,19 @@ describe("TransactionsService", () => {
 	beforeEach(async () => {
 		manager = createManagerMock();
 		sectionsService = { findOne: jest.fn() };
+		splitsService = {
+			findAll: jest.fn().mockResolvedValue([]),
+			replace: jest.fn().mockResolvedValue(undefined)
+		};
+		debtorsService = {
+			assign: jest.fn().mockResolvedValue(DEBTOR_PROPAGATION),
+			remove: jest.fn().mockResolvedValue(DEBTOR_PROPAGATION),
+			cutFollowing: jest.fn().mockResolvedValue(DEBTOR_PROPAGATION),
+			cutFrom: jest.fn().mockResolvedValue(undefined)
+		};
+		contactsService = {
+			lockAssignable: jest.fn().mockResolvedValue({ id: CONTACT_ID })
+		};
 		seriesService = {
 			carryIntoPeriod: jest.fn().mockResolvedValue(undefined),
 			create: jest.fn().mockResolvedValue(NEW_SERIES),
@@ -209,7 +250,13 @@ describe("TransactionsService", () => {
 					useValue: { manager }
 				},
 				{ provide: SectionsService, useValue: sectionsService },
-				{ provide: SeriesService, useValue: seriesService }
+				{ provide: SeriesService, useValue: seriesService },
+				{ provide: SplitsService, useValue: splitsService },
+				{
+					provide: TransactionDebtorsService,
+					useValue: debtorsService
+				},
+				{ provide: ContactsService, useValue: contactsService }
 			]
 		}).compile();
 
@@ -435,6 +482,8 @@ describe("TransactionsService", () => {
 				Object.assign({}, stored, {
 					myShare: 475000,
 					installment: null,
+					splitContactId: null,
+					debtor: null,
 					propagation: null
 				})
 			);
@@ -462,7 +511,8 @@ describe("TransactionsService", () => {
 				notes: null,
 				paidAt: null,
 				seriesId: null,
-				installmentNumber: null
+				installmentNumber: null,
+				contactId: null
 			});
 			expect(savedTransaction()).toBeInstanceOf(Transaction);
 		});
@@ -597,6 +647,8 @@ describe("TransactionsService", () => {
 				Object.assign({}, stored, {
 					myShare: 475000,
 					installment: null,
+					splitContactId: null,
+					debtor: null,
 					propagation: null
 				})
 			);
@@ -1096,7 +1148,7 @@ describe("TransactionsService", () => {
 
 		it("locks the series, the months and the rows in that order and applies the changes to the following rows", async () => {
 			const seen = givenSeenSeries(SERIES_ID);
-			seriesService.lock.mockResolvedValue(buildSeries({}));
+			seriesService.lock.mockResolvedValue(lockedSeries(buildSeries({})));
 			const [, following] = givenLockedWithFollowing();
 			givenStored();
 
@@ -1142,7 +1194,7 @@ describe("TransactionsService", () => {
 
 		it("applies the share of the row as a pair and the code of its new section", async () => {
 			givenSeenSeries(SERIES_ID);
-			seriesService.lock.mockResolvedValue(buildSeries({}));
+			seriesService.lock.mockResolvedValue(lockedSeries(buildSeries({})));
 			givenLockedWithFollowing({ shareType: "percent", shareValue: 30 });
 			givenStored();
 
@@ -1166,7 +1218,7 @@ describe("TransactionsService", () => {
 
 		it("answers empty lists without locking the following months when nothing propagates", async () => {
 			givenSeenSeries(SERIES_ID);
-			seriesService.lock.mockResolvedValue(buildSeries({}));
+			seriesService.lock.mockResolvedValue(lockedSeries(buildSeries({})));
 			givenLocked({ seriesId: SERIES_ID });
 			givenStored();
 
@@ -1248,7 +1300,9 @@ describe("TransactionsService", () => {
 			"rejects an installment on a row of a %s series before writing",
 			async (kind, error) => {
 				givenSeenSeries(SERIES_ID);
-				seriesService.lock.mockResolvedValue(buildSeries({ kind }));
+				seriesService.lock.mockResolvedValue(
+					lockedSeries(buildSeries({ kind }))
+				);
 
 				await expect(
 					service.update(PERIOD, TRANSACTION_ID, {
@@ -1263,7 +1317,7 @@ describe("TransactionsService", () => {
 		it("ends the series and removes its following rows with recurring: false", async () => {
 			givenSeenSeries(SERIES_ID);
 			const series = buildSeries({});
-			seriesService.lock.mockResolvedValue(series);
+			seriesService.lock.mockResolvedValue(lockedSeries(series));
 			const [, following] = givenLockedWithFollowing();
 			givenStored();
 
@@ -1286,7 +1340,7 @@ describe("TransactionsService", () => {
 			givenSeenSeries(null);
 			givenLocked({ seriesId: SERIES_ID });
 			givenSeenSeries(SERIES_ID);
-			seriesService.lock.mockResolvedValue(buildSeries({}));
+			seriesService.lock.mockResolvedValue(lockedSeries(buildSeries({})));
 
 			await expect(
 				service.update(PERIOD, TRANSACTION_ID, {
@@ -1322,7 +1376,7 @@ describe("TransactionsService", () => {
 			);
 			manager.createQueryBuilder.mockReturnValueOnce(seen);
 			const series = buildSeries({});
-			seriesService.lock.mockResolvedValue(series);
+			seriesService.lock.mockResolvedValue(lockedSeries(series));
 			const rows = [
 				buildLockedTransaction({ seriesId: SERIES_ID }),
 				buildLockedTransaction({
@@ -1368,6 +1422,260 @@ describe("TransactionsService", () => {
 				service.remove(PERIOD, TRANSACTION_ID, "following")
 			).rejects.toBeInstanceOf(TransactionNotFoundError);
 			expect(manager.remove).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("contacts of a row", () => {
+		it("locks the user for key share before the row and then the new contact", async () => {
+			const locked = givenLocked();
+			givenStored();
+
+			await service.update(PERIOD, TRANSACTION_ID, {
+				contactId: CONTACT_ID
+			});
+
+			expect(manager.findOne).toHaveBeenNthCalledWith(1, "User", {
+				where: { id: PERIOD.userId },
+				lock: { mode: "for_key_share" }
+			});
+			expect(manager.findOne.mock.invocationCallOrder[0]).toBeLessThan(
+				manager.lockBuilder.getOne.mock.invocationCallOrder[0]
+			);
+			expect(contactsService.lockAssignable).toHaveBeenCalledWith(
+				manager,
+				PERIOD.userId,
+				CONTACT_ID
+			);
+			expect(locked.contactId).toBe(CONTACT_ID);
+		});
+
+		it.each([CONTACT_ID, null])(
+			"does not check the contact when it receives %p on a row that has it",
+			async contactId => {
+				givenLocked({ contactId: CONTACT_ID });
+				givenStored();
+
+				await service.update(PERIOD, TRANSACTION_ID, { contactId });
+
+				expect(contactsService.lockAssignable).not.toHaveBeenCalled();
+				expect(savedTransaction().contactId).toBe(contactId);
+			}
+		);
+
+		it("saves nothing when the contact cannot be assigned", async () => {
+			givenLocked();
+			contactsService.lockAssignable.mockRejectedValue(
+				new ContactNotFoundError(CONTACT_ID)
+			);
+
+			await expect(
+				service.update(PERIOD, TRANSACTION_ID, {
+					contactId: CONTACT_ID
+				})
+			).rejects.toBeInstanceOf(ContactNotFoundError);
+			expect(manager.save).not.toHaveBeenCalled();
+		});
+
+		it("replaces the split only when its contact changes", async () => {
+			givenLocked();
+			givenStored();
+			await service.update(PERIOD, TRANSACTION_ID, {
+				splitContactId: CONTACT_ID
+			});
+			splitsService.findAll.mockResolvedValue([
+				{ transactionId: TRANSACTION_ID, contactId: CONTACT_ID }
+			]);
+			givenLocked();
+			await service.update(PERIOD, TRANSACTION_ID, {
+				splitContactId: CONTACT_ID
+			});
+
+			expect(splitsService.replace.mock.calls).toEqual([
+				[manager, [TRANSACTION_ID], CONTACT_ID]
+			]);
+			expect(contactsService.lockAssignable).toHaveBeenCalledTimes(1);
+		});
+	});
+
+	describe("debtor of an installment", () => {
+		const input = {
+			sectionId: SECTION_ID,
+			description: "Ripley",
+			amount: 510_000
+		};
+
+		it("assigns the debtor of a new installment and merges the months of both series", async () => {
+			givenStored();
+
+			const result = await service.create(
+				PERIOD,
+				{
+					...input,
+					installment: { number: 3, total: 8 },
+					debtor: DEBTOR
+				},
+				"following"
+			);
+
+			expect(debtorsService.assign).toHaveBeenCalledWith(
+				manager,
+				{
+					transaction: savedTransaction(),
+					series: NEW_SERIES,
+					debtorSeries: null,
+					period: PERIOD,
+					followingMonths: [OCTOBER]
+				},
+				DEBTOR,
+				"following"
+			);
+			expect(result.propagation).toEqual({
+				applied: [
+					{ year: 2026, month: 10 },
+					{ year: 2026, month: 11 }
+				],
+				skipped: []
+			});
+		});
+
+		it.each([{}, { recurring: true }])(
+			"rejects a debtor on a new row with %p before opening a transaction",
+			async flags => {
+				await expect(
+					service.create(PERIOD, {
+						...input,
+						...flags,
+						debtor: DEBTOR
+					})
+				).rejects.toBeInstanceOf(InvalidDebtorError);
+				expect(manager.transaction).not.toHaveBeenCalled();
+			}
+		);
+
+		describe("of a row that already has one", () => {
+			const series = buildSeries({
+				kind: "installment",
+				installmentTotal: 8
+			});
+			const debtorSeries = buildSeries({ id: OTHER_SECTION_ID });
+
+			function givenInstallment(): Transaction {
+				const seen = createQueryBuilderMock();
+				seen.getOne.mockResolvedValue(
+					buildLockedTransaction({ seriesId: SERIES_ID })
+				);
+				manager.createQueryBuilder.mockReturnValueOnce(seen);
+				seriesService.lock.mockResolvedValue({ series, debtorSeries });
+				const current = buildLockedTransaction({ seriesId: SERIES_ID });
+				manager.lockBuilder.getMany.mockResolvedValue([current]);
+				manager.lockBuilder.getOne.mockResolvedValue(current);
+				manager.createQueryBuilder.mockReturnValueOnce(
+					manager.lockBuilder
+				);
+				givenStored();
+
+				return current;
+			}
+
+			it.each([
+				["assign", DEBTOR, [DEBTOR, "this"]],
+				["remove", null, ["this"]]
+			] as const)(
+				"calls %s for the debtor %p with both series",
+				async (method, debtor, args) => {
+					const current = givenInstallment();
+
+					await service.update(PERIOD, TRANSACTION_ID, { debtor });
+
+					expect(debtorsService[method]).toHaveBeenCalledWith(
+						manager,
+						{
+							transaction: current,
+							series,
+							debtorSeries,
+							period: PERIOD,
+							followingMonths: []
+						},
+						...args
+					);
+				}
+			);
+
+			it("cuts the debtor series with recurring: false", async () => {
+				givenInstallment();
+
+				await service.update(PERIOD, TRANSACTION_ID, {
+					recurring: false
+				});
+
+				expect(debtorsService.cutFollowing).toHaveBeenCalledWith(
+					manager,
+					PERIOD,
+					debtorSeries
+				);
+			});
+
+			it("removes the debtor rows when the row and the following ones are deleted", async () => {
+				givenInstallment();
+
+				await service.remove(PERIOD, TRANSACTION_ID, "following");
+
+				expect(debtorsService.cutFrom).toHaveBeenCalledWith(
+					manager,
+					PERIOD,
+					debtorSeries
+				);
+			});
+
+			it("leaves the debtor series alone when only the row is deleted", async () => {
+				givenLocked({ seriesId: SERIES_ID });
+
+				await service.remove(PERIOD, TRANSACTION_ID);
+
+				expect(debtorsService.cutFrom).not.toHaveBeenCalled();
+			});
+		});
+
+		it("reads the debtor of each installment from its row in the month", async () => {
+			const debtorRows = createQueryBuilderMock();
+			debtorRows.getMany.mockResolvedValue([
+				buildTransaction({
+					seriesId: FOLLOWING_ID,
+					sectionId: OTHER_SECTION_ID,
+					amount: 210_000,
+					contactId: CONTACT_ID
+				})
+			]);
+			manager.readBuilder.getMany.mockResolvedValue([
+				buildTransaction({
+					series: buildSeries({ debtorSeriesId: FOLLOWING_ID })
+				})
+			]);
+			manager.createQueryBuilder
+				.mockReturnValueOnce(manager.readBuilder)
+				.mockReturnValueOnce(debtorRows);
+
+			const [row] = await service.findAllByPeriod(PERIOD_ID);
+
+			expect(row.debtor).toEqual(DEBTOR);
+			expect(debtorRows.andWhere).toHaveBeenCalledWith(
+				"transaction.seriesId IN (:...seriesIds)",
+				{ seriesIds: [FOLLOWING_ID] }
+			);
+		});
+
+		it("rejects a debtor on a row of a recurring series without saving", async () => {
+			const seen = createQueryBuilderMock();
+			seen.getOne.mockResolvedValue(
+				buildLockedTransaction({ seriesId: SERIES_ID })
+			);
+			manager.createQueryBuilder.mockReturnValueOnce(seen);
+			seriesService.lock.mockResolvedValue(lockedSeries(buildSeries({})));
+
+			await expect(
+				service.update(PERIOD, TRANSACTION_ID, { debtor: DEBTOR })
+			).rejects.toBeInstanceOf(InvalidDebtorError);
+			expect(manager.save).not.toHaveBeenCalled();
 		});
 	});
 });

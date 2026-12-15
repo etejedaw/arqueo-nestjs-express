@@ -15,10 +15,13 @@ import {
 
 import { Trim } from "../../common/decorators/trim.decorator";
 import { ExcludesInstallment } from "../decorators/excludes-installment.decorator";
+import { IsDebtor } from "../decorators/is-debtor.decorator";
 import { IsInstallment } from "../decorators/is-installment.decorator";
+import type { Debtor } from "../interfaces/debtor.interface";
 import type { Installment } from "../interfaces/installment.interface";
 import {
 	MAX_AMOUNT,
+	MAX_DESCRIPTION_LENGTH,
 	MAX_SHARE_VALUE,
 	MAX_SORT_ORDER
 } from "../transactions.constants";
@@ -33,7 +36,7 @@ export class CreateTransactionDto {
 
 	@Trim()
 	@Matches(/[\p{L}\p{N}]/u)
-	@MaxLength(200)
+	@MaxLength(MAX_DESCRIPTION_LENGTH)
 	@IsString()
 	@IsNotEmpty()
 	readonly description: string;
@@ -72,4 +75,8 @@ export class CreateTransactionDto {
 	readonly recurring?: boolean;
 
 	@IsInstallment() @ValidateIf(isDefined) readonly installment?: Installment;
+
+	@IsUUID() @IsOptional() readonly contactId?: string | null;
+	@IsUUID() @IsOptional() readonly splitContactId?: string | null;
+	@IsDebtor() @IsOptional() readonly debtor?: Debtor | null;
 }

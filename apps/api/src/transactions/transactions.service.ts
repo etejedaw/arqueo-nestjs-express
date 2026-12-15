@@ -8,11 +8,13 @@ import {
 } from "typeorm";
 
 import { sortOrderAfter } from "../common/sorting/sort-order-after";
+import { ContactsService } from "../contacts/contacts.service";
 import { SectionsService } from "../sections/sections.service";
 import { CreateTransactionDto } from "./dto/create-transaction.dto";
 import { UpdateTransactionDto } from "./dto/update-transaction.dto";
 import { Transaction } from "./entities/transaction.entity";
 import { TransactionItem } from "./entities/transaction-item.entity";
+import { debtorOf } from "./helpers/debtor.helper";
 import { isValidShare, withMyShare } from "./helpers/my-share.helper";
 import { seriesChangeFor } from "./helpers/series-change.helper";
 import type { Installment } from "./interfaces/installment.interface";
@@ -23,12 +25,20 @@ import type { TransactionPeriod } from "./interfaces/transaction-period.interfac
 import type { TransactionSection } from "./interfaces/transaction-section.interface";
 import type { TransactionWithSeries } from "./interfaces/transaction-with-series.interface";
 import { TransactionSeries } from "./series/entities/transaction-series.entity";
+import {
+	emptyPropagation,
+	mergePropagations
+} from "./series/helpers/propagation.helper";
 import type { Propagation } from "./series/interfaces/propagation.interface";
+import { SeriesDebtorChangedError } from "./series/series.errors";
 import { SeriesService } from "./series/series.service";
 import type { SeriesKind } from "./series/types/series-kind.type";
 import type { SeriesRowChanges } from "./series/types/series-row-changes.type";
+import { SplitsService } from "./splits/splits.service";
+import { TransactionDebtorsService } from "./transaction-debtors.service";
 import { MAX_SERIES_ATTEMPTS, MAX_SORT_ORDER } from "./transactions.constants";
 import {
+	InvalidDebtorError,
 	InvalidShareError,
 	TransactionAmountFromItemsError,
 	TransactionNotFoundError,
@@ -45,7 +55,10 @@ export class TransactionsService {
 		@InjectRepository(Transaction)
 		private readonly transactionsRepository: Repository<Transaction>,
 		private readonly sectionsService: SectionsService,
-		private readonly seriesService: SeriesService
+		private readonly seriesService: SeriesService,
+		private readonly splitsService: SplitsService,
+		private readonly debtorsService: TransactionDebtorsService,
+		private readonly contactsService: ContactsService
 	) {}
 
 	async findAllByPeriod(
@@ -57,7 +70,15 @@ export class TransactionsService {
 			periodId
 		).getMany();
 
-		return transactions.map(transaction => toWithSeries(transaction));
+		const debtorRows = await this.findDebtorRows(
+			manager,
+			periodId,
+			transactions
+		);
+
+		return transactions.map(transaction =>
+			toWithSeries(transaction, debtorRows)
+		);
 	}
 
 	async findOne(
@@ -70,7 +91,10 @@ export class TransactionsService {
 			.getOne();
 		if (!transaction) throw new TransactionNotFoundError(id);
 
-		return toWithSeries(transaction);
+		return toWithSeries(
+			transaction,
+			await this.findDebtorRows(manager, periodId, [transaction])
+		);
 	}
 
 	async lockForUpdate(
@@ -108,6 +132,9 @@ export class TransactionsService {
 			notes = null,
 			recurring,
 			installment,
+			contactId = null,
+			splitContactId = null,
+			debtor,
 			...fields
 		} = createTransactionDto;
 		this.assertValidShare({ shareType, shareValue });
@@ -116,10 +143,20 @@ export class TransactionsService {
 				(await this.isRecurringByDefault(period.id, fields.sectionId)),
 			installment
 		);
+		if (debtor && kind !== "installment") throw debtorOutsideInstallment();
+		const contactIds = [contactId, splitContactId].filter(
+			id => id !== null
+		);
 
 		return await this.transactionsRepository.manager.transaction(
 			async manager => {
 				if (kind) await this.lockUser(manager, period.userId);
+				for (const id of contactIds)
+					await this.contactsService.lockAssignable(
+						manager,
+						period.userId,
+						id
+					);
 				const following =
 					kind && scope === "following"
 						? await this.seriesService.lockMonthsFrom(
@@ -127,6 +164,8 @@ export class TransactionsService {
 								period
 							)
 						: [];
+				if (debtor && scope === "this")
+					await this.lockPeriodForShare(manager, period.id);
 				const section = await this.lockSectionForShare(
 					manager,
 					period.id,
@@ -150,7 +189,11 @@ export class TransactionsService {
 					notes,
 					paidAt: fields.paid ? new Date() : null,
 					seriesId: series?.id ?? null,
-					installmentNumber: installment?.number ?? null
+					installmentNumber: installment?.number ?? null,
+					contactId,
+					...(splitContactId && {
+						split: { contactId: splitContactId }
+					})
 				});
 				await manager.save(transaction);
 
@@ -170,6 +213,25 @@ export class TransactionsService {
 							following,
 							section.code
 						);
+					if (debtor) {
+						const debtorPropagation =
+							await this.debtorsService.assign(
+								manager,
+								{
+									transaction,
+									series,
+									debtorSeries: null,
+									period,
+									followingMonths: following
+								},
+								debtor,
+								scope
+							);
+						propagation &&= mergePropagations(
+							propagation,
+							debtorPropagation
+						);
+					}
 				}
 
 				return {
@@ -186,14 +248,16 @@ export class TransactionsService {
 		updateTransactionDto: UpdateTransactionDto,
 		scope: SeriesScope = "this"
 	): Promise<PropagatedTransaction> {
-		const { recurring, installment, ...changes } = updateTransactionDto;
+		const { recurring, installment, debtor, ...changes } =
+			updateTransactionDto;
 		if (
 			recurring === undefined &&
 			installment === undefined &&
+			debtor === undefined &&
 			scope === "this"
 		)
 			return {
-				...(await this.updateRow(period.id, id, changes)),
+				...(await this.updateRow(period, id, changes)),
 				propagation: null
 			};
 
@@ -206,7 +270,7 @@ export class TransactionsService {
 							period,
 							id,
 							changes,
-							{ recurring, installment },
+							{ recurring, installment, debtor },
 							scope
 						)
 				)
@@ -242,28 +306,25 @@ export class TransactionsService {
 	}
 
 	private async updateRow(
-		periodId: string,
+		period: TransactionPeriod,
 		id: string,
 		changes: TransactionChanges
 	): Promise<TransactionWithSeries> {
 		return await this.transactionsRepository.manager.transaction(
 			async manager => {
+				if (assignsContact(changes))
+					await this.lockUserForKeyShare(manager, period.userId);
 				if (changes.sectionId !== undefined)
-					await this.lockPeriodForShare(manager, periodId);
+					await this.lockPeriodForShare(manager, period.id);
 				const transaction = await this.lockForUpdate(
 					manager,
-					periodId,
+					period.id,
 					id
 				);
-				await this.applyChanges(
-					manager,
-					periodId,
-					transaction,
-					changes
-				);
+				await this.applyChanges(manager, period, transaction, changes);
 				await manager.save(transaction);
 
-				return await this.findOne(periodId, id, manager);
+				return await this.findOne(period.id, id, manager);
 			}
 		);
 	}
@@ -277,24 +338,42 @@ export class TransactionsService {
 		scope: SeriesScope
 	): Promise<PropagatedTransaction> {
 		const seenSeriesId = await this.findSeriesIdOf(manager, period.id, id);
-		if (flags.recurring === true || flags.installment !== undefined)
+		if (
+			flags.recurring === true ||
+			flags.installment !== undefined ||
+			flags.debtor
+		)
 			await this.lockUser(manager, period.userId);
-		const series = seenSeriesId
+		else if (assignsContact(changes))
+			await this.lockUserForKeyShare(manager, period.userId);
+		const locked = seenSeriesId
 			? await this.seriesService.lock(manager, seenSeriesId)
 			: null;
+		const series = locked?.series ?? null;
 		const change = seriesChangeFor(id, series, flags);
+		if (
+			flags.debtor &&
+			change !== "startInstallment" &&
+			series?.kind !== "installment"
+		)
+			throw debtorOutsideInstallment();
 		const startsSeries = isStart(change);
 		const keptSeries = startsSeries ? null : series;
 		const touchesFollowing =
 			change === "end" ||
 			(scope === "following" &&
 				(startsSeries ||
-					(keptSeries !== null && hasFollowingChanges(changes))));
+					(keptSeries !== null &&
+						(hasFollowingChanges(changes) ||
+							flags.debtor !== undefined))));
 
 		const following = touchesFollowing
 			? await this.seriesService.lockMonthsFrom(manager, period)
 			: [];
-		if (!touchesFollowing && changes.sectionId !== undefined)
+		if (
+			!touchesFollowing &&
+			(changes.sectionId !== undefined || flags.debtor)
+		)
 			await this.lockPeriodForShare(manager, period.id);
 		const { current, following: followingRows } =
 			keptSeries && touchesFollowing
@@ -315,9 +394,10 @@ export class TransactionsService {
 		if (current.seriesId !== seenSeriesId)
 			throw new TransactionSeriesChangedError(id);
 
-		await this.applyChanges(manager, period.id, current, changes);
+		await this.applyChanges(manager, period, current, changes);
 
 		let propagation: Propagation | null = null;
+		let currentSeries = keptSeries;
 		if (startsSeries) {
 			const newSeries = await this.startSeries(
 				manager,
@@ -326,6 +406,9 @@ export class TransactionsService {
 				change,
 				flags.installment
 			);
+			currentSeries = newSeries;
+			const splits = await this.splitsService.findAll(manager, [id]);
+			current.split = splits.at(0) ?? null;
 			if (scope === "following")
 				propagation = await this.seriesService.copyIntoMonths(
 					manager,
@@ -343,9 +426,19 @@ export class TransactionsService {
 					manager,
 					followingRows
 				);
-				propagation = scope === "following" ? removed : null;
+				const debtorRemoved = locked?.debtorSeries
+					? await this.debtorsService.cutFollowing(
+							manager,
+							period,
+							locked.debtorSeries
+						)
+					: emptyPropagation();
+				propagation =
+					scope === "following"
+						? mergePropagations(removed, debtorRemoved)
+						: null;
 			} else if (keptSeries && scope === "following") {
-				propagation = touchesFollowing
+				propagation = hasFollowingChanges(changes)
 					? await this.seriesService.applyToFollowing(
 							manager,
 							followingRows,
@@ -357,8 +450,33 @@ export class TransactionsService {
 										current.sectionId
 									)
 						)
-					: { applied: [], skipped: [] };
+					: emptyPropagation();
 			}
+		}
+		if (currentSeries && flags.debtor !== undefined) {
+			const target = {
+				transaction: current,
+				series: currentSeries,
+				debtorSeries: startsSeries
+					? null
+					: (locked?.debtorSeries ?? null),
+				period,
+				followingMonths: following
+			};
+			const debtorScope = change === "end" ? "this" : scope;
+			const debtorPropagation = flags.debtor
+				? await this.debtorsService.assign(
+						manager,
+						target,
+						flags.debtor,
+						debtorScope
+					)
+				: await this.debtorsService.remove(
+						manager,
+						target,
+						change === "end" ? "following" : scope
+					);
+			propagation &&= mergePropagations(propagation, debtorPropagation);
 		}
 
 		return {
@@ -373,9 +491,10 @@ export class TransactionsService {
 		id: string
 	): Promise<void> {
 		const seenSeriesId = await this.findSeriesIdOf(manager, period.id, id);
-		const series = seenSeriesId
+		const locked = seenSeriesId
 			? await this.seriesService.lock(manager, seenSeriesId)
 			: null;
+		const series = locked?.series;
 		if (series) await this.seriesService.lockMonthsFrom(manager, period);
 		const { current, following } = series
 			? await this.lockWithFollowing(manager, period, id, series.id)
@@ -388,6 +507,12 @@ export class TransactionsService {
 
 		await manager.remove([current, ...following]);
 		if (series) await this.seriesService.end(manager, series);
+		if (locked?.debtorSeries)
+			await this.debtorsService.cutFrom(
+				manager,
+				period,
+				locked.debtorSeries
+			);
 	}
 
 	private async startSeries(
@@ -417,11 +542,11 @@ export class TransactionsService {
 
 	private async applyChanges(
 		manager: EntityManager,
-		periodId: string,
+		period: TransactionPeriod,
 		transaction: Transaction,
-		changes: TransactionChanges
+		{ splitContactId, ...changes }: TransactionChanges
 	): Promise<void> {
-		const { amount, paid, sectionId } = transaction;
+		const { amount, paid, sectionId, contactId } = transaction;
 		manager.merge(Transaction, transaction, changes);
 		this.assertValidShare(transaction);
 
@@ -430,11 +555,59 @@ export class TransactionsService {
 		if (transaction.sectionId !== sectionId)
 			await this.lockSectionForShare(
 				manager,
-				periodId,
+				period.id,
 				transaction.sectionId
 			);
 		if (transaction.paid !== paid)
 			transaction.paidAt = transaction.paid ? new Date() : null;
+		await this.assertAssignable(
+			manager,
+			period.userId,
+			changes.contactId,
+			contactId
+		);
+		if (splitContactId !== undefined)
+			await this.changeSplit(
+				manager,
+				period.userId,
+				transaction.id,
+				splitContactId
+			);
+	}
+
+	private async changeSplit(
+		manager: EntityManager,
+		userId: string,
+		transactionId: string,
+		contactId: string | null
+	): Promise<void> {
+		const splits = await this.splitsService.findAll(manager, [
+			transactionId
+		]);
+		const previousContactId = splits.at(0)?.contactId ?? null;
+		if (contactId === previousContactId) return;
+
+		await this.assertAssignable(
+			manager,
+			userId,
+			contactId,
+			previousContactId
+		);
+		await this.splitsService.replace(manager, [transactionId], contactId);
+	}
+
+	private async assertAssignable(
+		manager: EntityManager,
+		userId: string,
+		contactId: string | null | undefined,
+		previousContactId: string | null
+	): Promise<void> {
+		if (contactId && contactId !== previousContactId)
+			await this.contactsService.lockAssignable(
+				manager,
+				userId,
+				contactId
+			);
 	}
 
 	private async retryOnSeriesChange<Result>(
@@ -444,10 +617,7 @@ export class TransactionsService {
 			try {
 				return await work();
 			} catch (error) {
-				if (
-					!(error instanceof TransactionSeriesChangedError) ||
-					attempt >= MAX_SERIES_ATTEMPTS
-				)
+				if (!isSeriesChange(error) || attempt >= MAX_SERIES_ATTEMPTS)
 					throw error;
 			}
 		}
@@ -524,6 +694,34 @@ export class TransactionsService {
 		});
 	}
 
+	private async lockUserForKeyShare(
+		manager: EntityManager,
+		userId: string
+	): Promise<void> {
+		await manager.findOne("User", {
+			where: { id: userId },
+			lock: { mode: "for_key_share" }
+		});
+	}
+
+	private async findDebtorRows(
+		manager: EntityManager,
+		periodId: string,
+		transactions: Transaction[]
+	): Promise<Transaction[]> {
+		const seriesIds = transactions.flatMap(
+			({ series }) => series?.debtorSeriesId ?? []
+		);
+		if (seriesIds.length === 0) return [];
+
+		return await manager
+			.createQueryBuilder(Transaction, "transaction")
+			.innerJoin("transaction.section", "section")
+			.where("section.periodId = :periodId", { periodId })
+			.andWhere("transaction.seriesId IN (:...seriesIds)", { seriesIds })
+			.getMany();
+	}
+
 	private async findNextSortOrder(
 		manager: EntityManager,
 		sectionId: string
@@ -544,6 +742,7 @@ export class TransactionsService {
 			.innerJoinAndSelect("transaction.section", "section")
 			.leftJoinAndSelect("transaction.items", "item")
 			.leftJoinAndSelect("transaction.series", "series")
+			.leftJoinAndSelect("transaction.split", "split")
 			.where("section.periodId = :periodId", { periodId })
 			.orderBy("transaction.sortOrder", "ASC")
 			.addOrderBy("transaction.createdAt", "ASC")
@@ -619,14 +818,45 @@ export class TransactionsService {
 	}
 }
 
-function toWithSeries(transaction: Transaction): TransactionWithSeries {
+function debtorOutsideInstallment(): InvalidDebtorError {
+	return new InvalidDebtorError("Can only be set on an installment");
+}
+
+function isSeriesChange(error: unknown): boolean {
+	return (
+		error instanceof TransactionSeriesChangedError ||
+		error instanceof SeriesDebtorChangedError
+	);
+}
+
+function assignsContact({
+	contactId,
+	splitContactId
+}: TransactionChanges): boolean {
+	return !!contactId || !!splitContactId;
+}
+
+function toWithSeries(
+	transaction: Transaction,
+	debtorRows: Transaction[]
+): TransactionWithSeries {
+	const { series } = transaction;
 	const total = transaction.series?.installmentTotal ?? null;
 	const number = transaction.installmentNumber ?? null;
 
 	return {
 		...withMyShare(transaction, transaction.section as TransactionSection),
 		installment:
-			number === null || total === null ? null : { number, total }
+			number === null || total === null ? null : { number, total },
+		splitContactId: transaction.split?.contactId ?? null,
+		debtor: series
+			? debtorOf(
+					series,
+					debtorRows.find(
+						row => row.seriesId === series.debtorSeriesId
+					)
+				)
+			: null
 	};
 }
 
@@ -649,7 +879,9 @@ function hasFollowingChanges(changes: TransactionChanges): boolean {
 		changes.amount !== undefined ||
 		changes.shareType !== undefined ||
 		changes.shareValue !== undefined ||
-		changes.sectionId !== undefined
+		changes.sectionId !== undefined ||
+		changes.contactId !== undefined ||
+		changes.splitContactId !== undefined
 	);
 }
 
@@ -666,6 +898,12 @@ function followingChanges(
 			changes.shareValue !== undefined) && {
 			shareType: transaction.shareType,
 			shareValue: transaction.shareValue
+		}),
+		...(changes.contactId !== undefined && {
+			contactId: transaction.contactId
+		}),
+		...(changes.splitContactId !== undefined && {
+			splitContactId: changes.splitContactId
 		})
 	};
 }

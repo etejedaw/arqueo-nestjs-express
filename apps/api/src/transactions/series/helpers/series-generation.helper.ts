@@ -71,6 +71,8 @@ export function seriesRowCopy(
 		sortOrder,
 		notes: row.notes,
 		paid: false,
-		paidAt: null
+		paidAt: null,
+		contactId: row.contactId,
+		...(row.split && { split: { contactId: row.split.contactId } })
 	};
 }

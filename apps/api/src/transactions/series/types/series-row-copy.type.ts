@@ -1,4 +1,5 @@
 import type { Transaction } from "../../entities/transaction.entity";
+import type { ExpenseSplit } from "../../splits/entities/expense-split.entity";
 
 export type SeriesRowCopy = Pick<
 	Transaction,
@@ -13,4 +14,5 @@ export type SeriesRowCopy = Pick<
 	| "notes"
 	| "paid"
 	| "paidAt"
->;
+	| "contactId"
+> & { split?: Pick<ExpenseSplit, "contactId"> };

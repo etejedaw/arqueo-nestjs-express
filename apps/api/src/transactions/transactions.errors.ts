@@ -2,6 +2,8 @@ import { HttpStatus } from "@nestjs/common";
 
 import { DomainError } from "../common/errors/domain.error";
 import { createErrorsFilter } from "../common/filters/create-errors-filter";
+import type { FieldError } from "../common/validation/field-error.interface";
+import { VALIDATION_FAILED_MESSAGE } from "../common/validation/validation-exception.factory";
 import type { ShareType } from "./types/share-type.type";
 
 export class TransactionNotFoundError extends DomainError {
@@ -55,6 +57,16 @@ export class InvalidShareError extends DomainError {
 	}
 }
 
+export class InvalidDebtorError extends DomainError {
+	readonly code = "VALIDATION_FAILED";
+	readonly details: FieldError[];
+
+	constructor(message: string) {
+		super(VALIDATION_FAILED_MESSAGE);
+		this.details = [{ field: "debtor", messages: [message] }];
+	}
+}
+
 export class InstallmentAlreadySetError extends DomainError {
 	readonly code = "INSTALLMENT_ALREADY_SET";
 
@@ -87,6 +99,7 @@ export const TransactionsErrorsFilter = createErrorsFilter([
 	[TransactionAmountOutOfRangeError, HttpStatus.UNPROCESSABLE_ENTITY],
 	[TransactionShareOutOfRangeError, HttpStatus.UNPROCESSABLE_ENTITY],
 	[InvalidShareError, HttpStatus.UNPROCESSABLE_ENTITY],
+	[InvalidDebtorError, HttpStatus.UNPROCESSABLE_ENTITY],
 	[InstallmentAlreadySetError, HttpStatus.CONFLICT],
 	[TransactionAlreadyInSeriesError, HttpStatus.CONFLICT]
 ]);

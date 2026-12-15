@@ -16,6 +16,7 @@ const SECTION: TransactionSection = {
 	id: "c4d5e6f7-a8b9-4c0d-8e1f-2a3b4c5d6e7f",
 	periodId: "7a1d5c2e-0b3f-4e8a-9c64-1f2d3e4a5b6c",
 	code: "hogar",
+	type: "expense",
 	shareType: "percent",
 	shareValue: 50,
 	recurringByDefault: false

@@ -5,27 +5,38 @@ import { sortOrderAfter } from "../../common/sorting/sort-order-after";
 import { Transaction } from "../entities/transaction.entity";
 import { TransactionItem } from "../entities/transaction-item.entity";
 import type { TransactionPeriod } from "../interfaces/transaction-period.interface";
+import { SplitsService } from "../splits/splits.service";
 import { MAX_SORT_ORDER } from "../transactions.constants";
 import { TransactionSeries } from "./entities/transaction-series.entity";
+import {
+	chronologically,
+	emptyPropagation
+} from "./helpers/propagation.helper";
 import {
 	completesInstallments,
 	exceedsInstallments,
 	installmentNumberAt,
 	isCarriedInto,
-	monthsBetween,
 	seriesRowCopy
 } from "./helpers/series-generation.helper";
 import type { LatestSeriesRow } from "./interfaces/latest-series-row.interface";
+import type { LockedSeries } from "./interfaces/locked-series.interface";
 import type { Propagation } from "./interfaces/propagation.interface";
 import type { RowMonth } from "./interfaces/row-month.interface";
+import type { SeriesEnding } from "./interfaces/series-ending.interface";
 import type { SeriesIdRow } from "./interfaces/series-id-row.interface";
+import type { SeriesRowPosition } from "./interfaces/series-row-position.interface";
+import type { SeriesRows } from "./interfaces/series-rows.interface";
 import type { SeriesSection } from "./interfaces/series-section.interface";
 import type { YearMonth } from "./interfaces/year-month.interface";
+import { SeriesDebtorChangedError } from "./series.errors";
 import type { SeriesKind } from "./types/series-kind.type";
 import type { SeriesRowChanges } from "./types/series-row-changes.type";
 
 @Injectable()
 export class SeriesService {
+	constructor(private readonly splitsService: SplitsService) {}
+
 	async create(
 		manager: EntityManager,
 		userId: string,
@@ -45,11 +56,28 @@ export class SeriesService {
 	async lock(
 		manager: EntityManager,
 		id: string
-	): Promise<TransactionSeries | null> {
-		return await manager.findOne(TransactionSeries, {
-			where: { id },
+	): Promise<LockedSeries | null> {
+		const seen = await manager.findOne(TransactionSeries, {
+			where: { id }
+		});
+		if (!seen) return null;
+
+		const locked = await manager.find(TransactionSeries, {
+			where: { id: In([id, seen.debtorSeriesId ?? id]) },
+			order: { id: "ASC" },
 			lock: { mode: "pessimistic_write" }
 		});
+		const series = locked.find(candidate => candidate.id === id);
+		if (!series) return null;
+		if (series.debtorSeriesId !== seen.debtorSeriesId)
+			throw new SeriesDebtorChangedError(id);
+
+		return {
+			series,
+			debtorSeries:
+				locked.find(({ id: other }) => other === seen.debtorSeriesId) ??
+				null
+		};
 	}
 
 	async end(
@@ -69,6 +97,77 @@ export class SeriesService {
 	): Promise<void> {
 		if (completesInstallments(installmentNumber, series.installmentTotal))
 			await this.end(manager, series);
+	}
+
+	async syncEnd(
+		manager: EntityManager,
+		series: TransactionSeries,
+		{ isCut, reopens }: SeriesEnding
+	): Promise<void> {
+		const last = await this.findLastPosition(manager, series.id);
+		if (
+			isCut ||
+			completesInstallments(
+				last?.installmentNumber ?? null,
+				series.installmentTotal
+			)
+		) {
+			await this.end(manager, series);
+			return;
+		}
+		if (!reopens || series.endedAt === null) return;
+
+		series.endedAt = null;
+		await manager.save(series);
+	}
+
+	async findLastPosition(
+		manager: EntityManager,
+		seriesId: string
+	): Promise<SeriesRowPosition | null> {
+		const last = await manager
+			.createQueryBuilder(Transaction, "transaction")
+			.select("transaction.installmentNumber", "installmentNumber")
+			.addSelect("period.year", "year")
+			.addSelect("period.month", "month")
+			.innerJoin("transaction.section", "section")
+			.innerJoin("Period", "period", "period.id = section.periodId")
+			.where("transaction.seriesId = :seriesId", { seriesId })
+			.orderBy("period.year", "DESC")
+			.addOrderBy("period.month", "DESC")
+			.limit(1)
+			.getRawOne<SeriesRowPosition>();
+
+		return last ?? null;
+	}
+
+	async lockRowsFrom(
+		manager: EntityManager,
+		period: TransactionPeriod,
+		seriesId: string
+	): Promise<SeriesRows> {
+		const rows = await manager
+			.createQueryBuilder(Transaction, "transaction")
+			.innerJoin("transaction.section", "section")
+			.innerJoin("Period", "period", "period.id = section.periodId")
+			.where("transaction.seriesId = :seriesId", { seriesId })
+			.andWhere("(period.year, period.month) >= (:year, :month)", {
+				year: period.year,
+				month: period.month
+			})
+			.orderBy("transaction.id", "ASC")
+			.setLock("pessimistic_write", undefined, ["transaction"])
+			.getMany();
+		const months = await this.findRowMonths(manager, rows);
+		const currentId = months.find(
+			({ periodId }) => periodId === period.id
+		)?.id;
+
+		return {
+			current: rows.find(({ id }) => id === currentId) ?? null,
+			following: rows.filter(({ id }) => id !== currentId),
+			periodIds: new Set(months.map(({ periodId }) => periodId))
+		};
 	}
 
 	async lockMonthsFrom(
@@ -121,6 +220,7 @@ export class SeriesService {
 		);
 		const sources = await manager.find(Transaction, {
 			where: { id: In(latestRows.map(row => row.id)) },
+			relations: { split: true },
 			order: { sortOrder: "ASC", createdAt: "ASC", id: "ASC" }
 		});
 
@@ -257,7 +357,7 @@ export class SeriesService {
 				propagation.skipped.push(toYearMonth(month));
 				continue;
 			}
-			const { amount, ...fields } = changes;
+			const { amount, splitContactId: _, ...fields } = changes;
 			Object.assign(row, fields);
 			if (amount !== undefined && !rowsWithItems.has(row.id))
 				row.amount = amount;
@@ -267,6 +367,12 @@ export class SeriesService {
 		}
 
 		await manager.save(changed);
+		if (changes.splitContactId !== undefined)
+			await this.splitsService.replace(
+				manager,
+				changed.map(({ id }) => id),
+				changes.splitContactId
+			);
 
 		return propagation;
 	}
@@ -408,14 +514,6 @@ export class SeriesService {
 	}
 }
 
-function chronologically(first: YearMonth, second: YearMonth): number {
-	return monthsBetween(second, first);
-}
-
 function toYearMonth({ year, month }: YearMonth): YearMonth {
 	return { year, month };
-}
-
-function emptyPropagation(): Propagation {
-	return { applied: [], skipped: [] };
 }

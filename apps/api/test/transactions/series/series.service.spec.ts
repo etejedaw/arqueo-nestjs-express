@@ -4,7 +4,9 @@ import { In } from "typeorm";
 import { Transaction } from "../../../src/transactions/entities/transaction.entity";
 import { TransactionItem } from "../../../src/transactions/entities/transaction-item.entity";
 import { TransactionSeries } from "../../../src/transactions/series/entities/transaction-series.entity";
+import { SeriesDebtorChangedError } from "../../../src/transactions/series/series.errors";
 import { SeriesService } from "../../../src/transactions/series/series.service";
+import { SplitsService } from "../../../src/transactions/splits/splits.service";
 
 const USER_ID = "3f1c2a9e-6b1d-4c3e-9a7f-2d5e8b0c4a11";
 const SEPTEMBER = {
@@ -63,6 +65,7 @@ function buildRow(overrides: Partial<Transaction>): Transaction {
 		notes: null,
 		paid: true,
 		paidAt: ENDED_AT,
+		contactId: null,
 		...overrides
 	});
 }
@@ -78,6 +81,8 @@ interface QueryBuilderMock {
 	orderBy: jest.Mock<QueryBuilderMock>;
 	addOrderBy: jest.Mock<QueryBuilderMock>;
 	setLock: jest.Mock<QueryBuilderMock>;
+	limit: jest.Mock<QueryBuilderMock>;
+	getRawOne: jest.Mock<Promise<unknown>>;
 	getMany: jest.Mock<Promise<unknown[]>>;
 	getRawMany: jest.Mock<Promise<unknown[]>>;
 }
@@ -94,10 +99,12 @@ function createQueryBuilderMock(result: unknown[] = []): QueryBuilderMock {
 		"andWhere",
 		"orderBy",
 		"addOrderBy",
-		"setLock"
+		"setLock",
+		"limit"
 	] as const)
 		builder[method] = jest.fn(() => builder);
 	builder.getMany = jest.fn(() => Promise.resolve(result));
+	builder.getRawOne = jest.fn(() => Promise.resolve(result[0]));
 	builder.getRawMany = jest.fn(() => Promise.resolve(result));
 
 	return builder;
@@ -120,11 +127,16 @@ function createManagerMock() {
 describe("SeriesService", () => {
 	let service: SeriesService;
 	let manager: ReturnType<typeof createManagerMock>;
+	let splitsService: { replace: jest.Mock };
 
 	beforeEach(async () => {
 		manager = createManagerMock();
+		splitsService = { replace: jest.fn().mockResolvedValue(undefined) };
 		const moduleRef = await Test.createTestingModule({
-			providers: [SeriesService]
+			providers: [
+				SeriesService,
+				{ provide: SplitsService, useValue: splitsService }
+			]
 		}).compile();
 
 		service = moduleRef.get(SeriesService);
@@ -173,17 +185,49 @@ describe("SeriesService", () => {
 	});
 
 	describe("lock", () => {
-		it("locks the series for update", async () => {
-			const series = buildSeries({});
+		it("locks the series together with its debtor series, ordered by id", async () => {
+			const series = buildSeries({ debtorSeriesId: PHONE_ID });
+			const debtorSeries = buildSeries({ id: PHONE_ID });
 			manager.findOne.mockResolvedValue(series);
+			manager.find.mockResolvedValue([series, debtorSeries]);
 
-			await expect(service.lock(manager as never, RENT_ID)).resolves.toBe(
-				series
-			);
-			expect(manager.findOne).toHaveBeenCalledWith(TransactionSeries, {
-				where: { id: RENT_ID },
+			await expect(
+				service.lock(manager as never, RENT_ID)
+			).resolves.toEqual({ series, debtorSeries });
+			expect(manager.find).toHaveBeenCalledWith(TransactionSeries, {
+				where: { id: In([RENT_ID, PHONE_ID]) },
+				order: { id: "ASC" },
 				lock: { mode: "pessimistic_write" }
 			});
+		});
+
+		it("answers no debtor series when the series has none", async () => {
+			const series = buildSeries({ debtorSeriesId: null });
+			manager.findOne.mockResolvedValue(series);
+			manager.find.mockResolvedValue([series]);
+
+			await expect(
+				service.lock(manager as never, RENT_ID)
+			).resolves.toEqual({ series, debtorSeries: null });
+		});
+
+		it("answers null for a series that no longer exists", async () => {
+			await expect(
+				service.lock(manager as never, RENT_ID)
+			).resolves.toBeNull();
+		});
+
+		it("throws when the debtor series changed before the lock", async () => {
+			manager.findOne.mockResolvedValue(
+				buildSeries({ debtorSeriesId: null })
+			);
+			manager.find.mockResolvedValue([
+				buildSeries({ debtorSeriesId: PHONE_ID })
+			]);
+
+			await expect(
+				service.lock(manager as never, RENT_ID)
+			).rejects.toBeInstanceOf(SeriesDebtorChangedError);
 		});
 	});
 
@@ -226,6 +270,115 @@ describe("SeriesService", () => {
 				expect(series.endedAt !== null).toBe(ends);
 			}
 		);
+	});
+
+	describe("findLastPosition", () => {
+		it("answers the position of the most recent row", async () => {
+			const last = { year: 2027, month: 1, installmentNumber: 5 };
+			const [builder] = givenQueries([last]);
+
+			await expect(
+				service.findLastPosition(manager as never, RENT_ID)
+			).resolves.toBe(last);
+			expect(builder.where).toHaveBeenCalledWith(
+				"transaction.seriesId = :seriesId",
+				{ seriesId: RENT_ID }
+			);
+			expect(builder.orderBy).toHaveBeenCalledWith("period.year", "DESC");
+			expect(builder.addOrderBy).toHaveBeenCalledWith(
+				"period.month",
+				"DESC"
+			);
+		});
+
+		it("answers null for a series without rows", async () => {
+			givenQueries([]);
+
+			await expect(
+				service.findLastPosition(manager as never, RENT_ID)
+			).resolves.toBeNull();
+		});
+	});
+
+	describe("syncEnd", () => {
+		it.each([
+			["ends a cut series", true, true, 3, null, true],
+			["ends a completed series", false, true, 8, null, true],
+			["reopens an ended series", false, true, 3, ENDED_AT, false],
+			[
+				"keeps it ended if it does not reopen",
+				false,
+				false,
+				3,
+				ENDED_AT,
+				true
+			],
+			["keeps an open series open", false, true, 3, null, false]
+		])(
+			"%s",
+			async (_case, isCut, reopens, installmentNumber, endedAt, ends) => {
+				givenQueries([{ year: 2026, month: 9, installmentNumber }]);
+				const series = buildSeries({
+					kind: "installment",
+					installmentTotal: 8,
+					endedAt
+				});
+
+				await service.syncEnd(manager as never, series, {
+					isCut,
+					reopens
+				});
+
+				expect(series.endedAt !== null).toBe(ends);
+			}
+		);
+	});
+
+	describe("lockRowsFrom", () => {
+		it("locks the rows from the month by id and tells the one of the month apart", async () => {
+			const september = buildRow({ id: "b1" });
+			const october = buildRow({ id: "b2" });
+			const [builder] = givenQueries(
+				[september, october],
+				[
+					{ id: "b2", periodId: OCTOBER.id, year: 2026, month: 10 },
+					{ id: "b1", periodId: SEPTEMBER.id, year: 2026, month: 9 }
+				]
+			);
+
+			await expect(
+				service.lockRowsFrom(manager as never, SEPTEMBER, RENT_ID)
+			).resolves.toEqual({
+				current: september,
+				following: [october],
+				periodIds: new Set([SEPTEMBER.id, OCTOBER.id])
+			});
+			expect(builder.andWhere).toHaveBeenCalledWith(
+				"(period.year, period.month) >= (:year, :month)",
+				{ year: 2026, month: 9 }
+			);
+			expect(builder.orderBy).toHaveBeenCalledWith(
+				"transaction.id",
+				"ASC"
+			);
+			expect(builder.setLock).toHaveBeenCalledWith(
+				"pessimistic_write",
+				undefined,
+				["transaction"]
+			);
+		});
+
+		it("answers no rows for a series without any from the month", async () => {
+			givenQueries([]);
+
+			await expect(
+				service.lockRowsFrom(manager as never, SEPTEMBER, RENT_ID)
+			).resolves.toEqual({
+				current: null,
+				following: [],
+				periodIds: new Set()
+			});
+		});
 	});
 
 	describe("lockMonthsFrom", () => {
@@ -511,6 +664,7 @@ describe("SeriesService", () => {
 
 			expect(manager.find).toHaveBeenNthCalledWith(3, Transaction, {
 				where: { id: In(["a1", "a2", "a3"]) },
+				relations: { split: true },
 				order: { sortOrder: "ASC", createdAt: "ASC", id: "ASC" }
 			});
 			expect(
@@ -685,6 +839,28 @@ describe("SeriesService", () => {
 				["servicios-octubre", "Agua"],
 				[NOVEMBER_HOGAR, "Arriendo"]
 			]);
+		});
+
+		it("replaces the split of the changed rows when it changes", async () => {
+			const rows = [buildRow(octoberRow), buildRow(novemberRow)];
+			givenRowMonths();
+
+			await service.applyToFollowing(
+				manager as never,
+				rows,
+				{ contactId: "c1", splitContactId: "c2" },
+				null
+			);
+
+			expect(rows.map(({ contactId }) => contactId)).toEqual([
+				"c1",
+				"c1"
+			]);
+			expect(splitsService.replace).toHaveBeenCalledWith(
+				manager,
+				["b1", "b2"],
+				"c2"
+			);
 		});
 
 		it("does not look for items when the amount does not change", async () => {

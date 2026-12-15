@@ -6,12 +6,14 @@ import {
 	JoinColumn,
 	ManyToOne,
 	OneToMany,
+	OneToOne,
 	PrimaryGeneratedColumn,
 	type Relation,
 	UpdateDateColumn
 } from "typeorm";
 
 import { TransactionSeries } from "../series/entities/transaction-series.entity";
+import { ExpenseSplit } from "../splits/entities/expense-split.entity";
 import { SHARE_TYPES, ShareType } from "../types/share-type.type";
 import { TransactionItem } from "./transaction-item.entity";
 
@@ -54,6 +56,19 @@ export class Transaction {
 
 	@Column({ type: "integer", nullable: true }) installmentNumber:
 		number | null;
+
+	@Index()
+	@Column({ type: "uuid", nullable: true })
+	contactId: string | null;
+
+	@ManyToOne("Contact", { deferrable: "INITIALLY DEFERRED" })
+	@JoinColumn()
+	contact: unknown;
+
+	@OneToOne(() => ExpenseSplit, split => split.transaction, {
+		cascade: ["insert"]
+	})
+	split: Relation<ExpenseSplit> | null;
 
 	@OneToMany(() => TransactionItem, item => item.transaction)
 	items: Relation<TransactionItem[]>;

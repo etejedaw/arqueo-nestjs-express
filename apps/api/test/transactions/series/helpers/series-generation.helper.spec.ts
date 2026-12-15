@@ -188,7 +188,9 @@ describe("series generation", () => {
 				notes: "Cuotas sin interés",
 				paid: true,
 				paidAt: ENDED_AT,
-				items: []
+				items: [],
+				contactId: "c1",
+				split: { id: "s1", contactId: "c2" }
 			});
 
 			expect(seriesRowCopy(row, SECTION_ID, 4, 7)).toEqual({
@@ -202,7 +204,9 @@ describe("series generation", () => {
 				sortOrder: 7,
 				notes: "Cuotas sin interés",
 				paid: false,
-				paidAt: null
+				paidAt: null,
+				contactId: "c1",
+				split: { contactId: "c2" }
 			});
 		});
 	});

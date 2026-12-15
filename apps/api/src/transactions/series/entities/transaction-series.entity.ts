@@ -6,6 +6,7 @@ import {
 	JoinColumn,
 	ManyToOne,
 	PrimaryGeneratedColumn,
+	type Relation,
 	UpdateDateColumn
 } from "typeorm";
 
@@ -30,6 +31,25 @@ export class TransactionSeries {
 	@Column({ type: "integer", nullable: true }) installmentTotal:
 		number | null;
 	@Column({ type: "timestamptz", nullable: true }) endedAt: Date | null;
+
+	@Index()
+	@Column({ type: "uuid", nullable: true })
+	debtorContactId: string | null;
+
+	@ManyToOne("Contact", { deferrable: "INITIALLY DEFERRED" })
+	@JoinColumn()
+	debtorContact: unknown;
+
+	@Column({ type: "bigint", nullable: true }) debtorAmount: number | null;
+
+	@Index()
+	@Column({ type: "uuid", nullable: true })
+	debtorSeriesId: string | null;
+
+	@ManyToOne(() => TransactionSeries, { onDelete: "SET NULL" })
+	@JoinColumn()
+	debtorSeries: Relation<TransactionSeries> | null;
+
 	@CreateDateColumn({ type: "timestamptz" }) createdAt: Date;
 	@UpdateDateColumn({ type: "timestamptz" }) updatedAt: Date;
 }
