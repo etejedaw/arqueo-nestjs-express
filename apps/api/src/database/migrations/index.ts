@@ -6,6 +6,7 @@ import { CreateRefreshTokensTable1797818558903 } from "./1797818558903-CreateRef
 import { AddPasswordChangedAtToUsers1797882748188 } from "./1797882748188-AddPasswordChangedAtToUsers";
 import { AddRecurringByDefaultToSections1798232054744 } from "./1798232054744-AddRecurringByDefaultToSections";
 import { CreateTransactionSeries1798232426526 } from "./1798232426526-CreateTransactionSeries";
+import { AddContacts1798275353673 } from "./1798275353673-AddContacts";
 
 export const migrations: (new () => MigrationInterface)[] = [
 	CreateUsersTable1789444724360,
@@ -13,5 +14,6 @@ export const migrations: (new () => MigrationInterface)[] = [
 	CreateRefreshTokensTable1797818558903,
 	AddPasswordChangedAtToUsers1797882748188,
 	AddRecurringByDefaultToSections1798232054744,
-	CreateTransactionSeries1798232426526
+	CreateTransactionSeries1798232426526,
+	AddContacts1798275353673
 ];
