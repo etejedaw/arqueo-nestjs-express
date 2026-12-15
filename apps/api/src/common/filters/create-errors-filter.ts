@@ -23,7 +23,8 @@ export function createErrorsFilter(
 			sendError(host, {
 				statusCode: mapping?.[1] ?? HttpStatus.INTERNAL_SERVER_ERROR,
 				code: error.code,
-				message: error.message
+				message: error.message,
+				...(error.details && { details: error.details })
 			});
 		}
 	}

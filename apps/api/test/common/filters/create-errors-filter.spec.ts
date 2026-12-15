@@ -22,13 +22,23 @@ class DuplicateRecordError extends DomainError {
 
 class ArchivedRecordNotFoundError extends RecordNotFoundError {}
 
+class InvalidRecordError extends DomainError {
+	readonly code = "INVALID_RECORD";
+	readonly details = [{ field: "name", messages: ["Is required"] }];
+
+	constructor() {
+		super("The record is not valid");
+	}
+}
+
 class OtherError extends DomainError {
 	readonly code = "OTHER";
 }
 
 const RecordsErrorsFilter = createErrorsFilter([
 	[RecordNotFoundError, HttpStatus.NOT_FOUND],
-	[DuplicateRecordError, HttpStatus.CONFLICT]
+	[DuplicateRecordError, HttpStatus.CONFLICT],
+	[InvalidRecordError, HttpStatus.UNPROCESSABLE_ENTITY]
 ]);
 
 function createHostMock() {
@@ -54,6 +64,19 @@ describe("createErrorsFilter", () => {
 			statusCode: 404,
 			code: "RECORD_NOT_FOUND",
 			message: "The record does not exist"
+		});
+	});
+
+	it("answers the details of an error that has them", () => {
+		const { host, response } = createHostMock();
+
+		new RecordsErrorsFilter().catch(new InvalidRecordError(), host);
+
+		expect(response.json).toHaveBeenCalledWith({
+			statusCode: 422,
+			code: "INVALID_RECORD",
+			message: "The record is not valid",
+			details: [{ field: "name", messages: ["Is required"] }]
 		});
 	});
 
@@ -87,7 +110,11 @@ describe("createErrorsFilter", () => {
 	it("catches exactly the mapped error classes", () => {
 		expect(
 			Reflect.getMetadata(FILTER_CATCH_EXCEPTIONS, RecordsErrorsFilter)
-		).toEqual([RecordNotFoundError, DuplicateRecordError]);
+		).toEqual([
+			RecordNotFoundError,
+			DuplicateRecordError,
+			InvalidRecordError
+		]);
 	});
 
 	it("creates an independent filter class for each table", () => {
@@ -101,6 +128,10 @@ describe("createErrorsFilter", () => {
 		).toEqual([OtherError]);
 		expect(
 			Reflect.getMetadata(FILTER_CATCH_EXCEPTIONS, RecordsErrorsFilter)
-		).toEqual([RecordNotFoundError, DuplicateRecordError]);
+		).toEqual([
+			RecordNotFoundError,
+			DuplicateRecordError,
+			InvalidRecordError
+		]);
 	});
 });
