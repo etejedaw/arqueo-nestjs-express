@@ -9,7 +9,9 @@ const USER_PERMISSIONS: readonly Permission[] = [
 	"profile:update",
 	"periods:manage",
 	"sections:manage",
-	"transactions:manage"
+	"transactions:manage",
+	"contacts:manage",
+	"adjustments:manage"
 ];
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {

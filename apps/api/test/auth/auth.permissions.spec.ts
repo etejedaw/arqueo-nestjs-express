@@ -17,13 +17,15 @@ describe("auth permissions", () => {
 	});
 
 	describe("ROLE_PERMISSIONS", () => {
-		it("lets a user manage their profile, periods, sections and transactions only", () => {
+		it("lets a user manage their profile, periods, sections, transactions, contacts and adjustments only", () => {
 			expect(ROLE_PERMISSIONS.user).toEqual([
 				"profile:read",
 				"profile:update",
 				"periods:manage",
 				"sections:manage",
-				"transactions:manage"
+				"transactions:manage",
+				"contacts:manage",
+				"adjustments:manage"
 			]);
 		});
 
@@ -36,7 +38,13 @@ describe("auth permissions", () => {
 	});
 
 	describe("budget permissions", () => {
-		it.each(["periods", "sections", "transactions"] as const)(
+		it.each([
+			"periods",
+			"sections",
+			"transactions",
+			"contacts",
+			"adjustments"
+		] as const)(
 			"lets a user and an admin do every action on %s",
 			resource => {
 				const required = (
