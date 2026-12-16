@@ -36,6 +36,7 @@ const MAX_INT = 2_147_483_647;
 const SECTION_RESPONSE_KEYS = [
 	"code",
 	"countsInTotal",
+	"defaultContactId",
 	"description",
 	"id",
 	"name",
@@ -423,7 +424,8 @@ describe("GET /v1/periods/:year/:month/sections", () => {
 			countsInTotal: false,
 			recurringByDefault: true,
 			shareType: "fixed",
-			shareValue: 150_000
+			shareValue: 150_000,
+			defaultContactId: null
 		});
 	});
 
@@ -624,7 +626,8 @@ describe("POST /v1/periods/:year/:month/sections", () => {
 				countsInTotal: true,
 				recurringByDefault: false,
 				shareType: "percent",
-				shareValue: 100
+				shareValue: 100,
+				defaultContactId: null
 			});
 			const [stored] = await sectionsOf(periodId);
 			expect(stored).toMatchObject({
@@ -667,7 +670,8 @@ describe("POST /v1/periods/:year/:month/sections", () => {
 				countsInTotal: false,
 				recurringByDefault: true,
 				shareType: "fixed",
-				shareValue: 150_000
+				shareValue: 150_000,
+				defaultContactId: null
 			});
 			const [stored] = await sectionsOf(periodId);
 			expect(stored).toMatchObject({
@@ -1926,6 +1930,7 @@ describe("PATCH /v1/periods/:year/:month/sections/:id", () => {
 				recurringByDefault: false,
 				shareType: "percent",
 				shareValue: 100,
+				defaultContactId: null,
 				[field]: value
 			});
 			const [stored] = await sectionsOf(periodId);
@@ -1956,7 +1961,8 @@ describe("PATCH /v1/periods/:year/:month/sections/:id", () => {
 				countsInTotal: false,
 				recurringByDefault: true,
 				shareType: "fixed",
-				shareValue: 150_000
+				shareValue: 150_000,
+				defaultContactId: null
 			});
 		});
 
@@ -1989,7 +1995,8 @@ describe("PATCH /v1/periods/:year/:month/sections/:id", () => {
 				countsInTotal: true,
 				recurringByDefault: false,
 				shareType: "percent",
-				shareValue: 100
+				shareValue: 100,
+				defaultContactId: null
 			});
 			expect(await sectionsOf(periodId)).toEqual(before);
 		});

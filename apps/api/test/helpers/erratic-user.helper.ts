@@ -46,6 +46,9 @@ export interface RowResponseBody extends Omit<RowState, "items"> {
 	notes: string | null;
 	series: unknown;
 	installment: unknown;
+	contactId: string | null;
+	splitContactId: string | null;
+	debtor: unknown;
 	items: ItemResponseBody[];
 }
 
@@ -534,6 +537,9 @@ export function expectedRowBody(
 		notes: null,
 		series: null,
 		installment: null,
+		contactId: null,
+		splitContactId: null,
+		debtor: null,
 		items: [...row.items]
 			.sort((first, second) => first.date.localeCompare(second.date))
 			.map(item => ({ ...item, myShare: itemShareOf(item) }))

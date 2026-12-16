@@ -59,6 +59,8 @@ const MAX_AMOUNT = Number.MAX_SAFE_INTEGER;
 const MAX_DESCRIPTION_LENGTH = 200;
 const TRANSACTION_RESPONSE_KEYS = [
 	"amount",
+	"contactId",
+	"debtor",
 	"description",
 	"id",
 	"installment",
@@ -71,7 +73,8 @@ const TRANSACTION_RESPONSE_KEYS = [
 	"series",
 	"shareType",
 	"shareValue",
-	"sortOrder"
+	"sortOrder",
+	"splitContactId"
 ];
 const ITEM_RESPONSE_KEYS = [
 	"amount",
@@ -665,6 +668,9 @@ describe("POST /v1/periods/:year/:month/transactions/:id/items", () => {
 				notes: null,
 				series: null,
 				installment: null,
+				contactId: null,
+				splitContactId: null,
+				debtor: null,
 				items: [
 					{
 						id: expect.any(String) as string,

@@ -143,6 +143,9 @@ describe("Database migrations", () => {
 					type: "timestamp with time zone",
 					nullable: "NO"
 				},
+				{ name: "debtor_amount", type: "bigint", nullable: "YES" },
+				{ name: "debtor_contact_id", type: "uuid", nullable: "YES" },
+				{ name: "debtor_series_id", type: "uuid", nullable: "YES" },
 				{
 					name: "ended_at",
 					type: "timestamp with time zone",
@@ -174,8 +177,18 @@ describe("Database migrations", () => {
 			]);
 		});
 
-		it("has its primary key and its foreign key to users that cascades on delete", async () => {
+		it("has its primary key and its foreign keys", async () => {
 			expect(await constraintsOf("transaction_series")).toEqual([
+				{
+					name: "fk_transaction_series_debtor_contact_id",
+					definition:
+						"FOREIGN KEY (debtor_contact_id) REFERENCES contacts(id) DEFERRABLE INITIALLY DEFERRED"
+				},
+				{
+					name: "fk_transaction_series_debtor_series_id",
+					definition:
+						"FOREIGN KEY (debtor_series_id) REFERENCES transaction_series(id) ON DELETE SET NULL"
+				},
 				{
 					name: "fk_transaction_series_user_id",
 					definition:
@@ -188,11 +201,51 @@ describe("Database migrations", () => {
 			]);
 		});
 
-		it("has an index on user_id", async () => {
+		it("has an index on each foreign key", async () => {
 			expect(await indexesOf("transaction_series")).toEqual([
+				"idx_transaction_series_debtor_contact_id",
+				"idx_transaction_series_debtor_series_id",
 				"idx_transaction_series_user_id",
 				"pk_transaction_series"
 			]);
+		});
+	});
+
+	describe("foreign keys to contacts", () => {
+		it("wait for the end of the transaction and never cascade", async () => {
+			const constraints = await dataSource().query<
+				{ name: string; definition: string }[]
+			>(
+				`SELECT conname AS name, pg_get_constraintdef(oid) AS definition
+				FROM pg_constraint
+				WHERE confrelid = 'contacts'::regclass
+				ORDER BY conname`
+			);
+
+			expect(constraints.map(({ name }) => name)).toEqual([
+				"fk_contact_adjustments_contact_id",
+				"fk_expense_splits_contact_id",
+				"fk_sections_default_contact_id",
+				"fk_transaction_series_debtor_contact_id",
+				"fk_transactions_contact_id"
+			]);
+			for (const { definition } of constraints)
+				expect(definition).toMatch(
+					/REFERENCES contacts\(id\) DEFERRABLE INITIALLY DEFERRED$/
+				);
+		});
+	});
+
+	describe("contacts", () => {
+		it("has a partial unique index on the owner and the email", async () => {
+			const [{ definition }] = await dataSource().query<
+				{ definition: string }[]
+			>(
+				`SELECT indexdef AS definition FROM pg_indexes WHERE indexname = 'idx_contacts_owner_user_id_email'`
+			);
+
+			expect(definition).toContain("CREATE UNIQUE INDEX");
+			expect(definition).toContain("WHERE (email IS NOT NULL)");
 		});
 	});
 

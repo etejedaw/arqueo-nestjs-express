@@ -77,6 +77,8 @@ const MAX_NOTES_LENGTH = 2000;
 const CLOCK_TOLERANCE_MS = 10_000;
 const TRANSACTION_RESPONSE_KEYS = [
 	"amount",
+	"contactId",
+	"debtor",
 	"description",
 	"id",
 	"installment",
@@ -89,7 +91,8 @@ const TRANSACTION_RESPONSE_KEYS = [
 	"series",
 	"shareType",
 	"shareValue",
-	"sortOrder"
+	"sortOrder",
+	"splitContactId"
 ];
 const PROPAGATED_TRANSACTION_RESPONSE_KEYS = [
 	...TRANSACTION_RESPONSE_KEYS,
@@ -940,6 +943,9 @@ describe("GET /v1/periods/:year/:month/transactions", () => {
 			notes: "Depto del centro",
 			series: null,
 			installment: null,
+			contactId: null,
+			splitContactId: null,
+			debtor: null,
 			items: []
 		});
 	});
@@ -963,6 +969,9 @@ describe("GET /v1/periods/:year/:month/transactions", () => {
 			notes: null,
 			series: null,
 			installment: null,
+			contactId: null,
+			splitContactId: null,
+			debtor: null,
 			items: []
 		});
 	});
@@ -1563,6 +1572,9 @@ describe("POST /v1/periods/:year/:month/transactions", () => {
 				notes: null,
 				series: null,
 				installment: null,
+				contactId: null,
+				splitContactId: null,
+				debtor: null,
 				items: [],
 				propagation: null
 			});
@@ -1611,6 +1623,9 @@ describe("POST /v1/periods/:year/:month/transactions", () => {
 				notes: "Compra grande",
 				series: null,
 				installment: null,
+				contactId: null,
+				splitContactId: null,
+				debtor: null,
 				items: [],
 				propagation: null
 			});
@@ -2809,6 +2824,9 @@ describe("PATCH /v1/periods/:year/:month/transactions/:id", () => {
 				notes: "Compra grande",
 				series: null,
 				installment: null,
+				contactId: null,
+				splitContactId: null,
+				debtor: null,
 				items: [],
 				propagation: null
 			});
@@ -4694,6 +4712,9 @@ describe("POST /v1/periods/:year/:month/transactions in a series", () => {
 					endedAt: null
 				},
 				installment: null,
+				contactId: null,
+				splitContactId: null,
+				debtor: null,
 				propagation: null
 			});
 			expect(keysOf(body.series)).toEqual(SERIES_RESPONSE_KEYS);
@@ -4811,6 +4832,9 @@ describe("POST /v1/periods/:year/:month/transactions in a series", () => {
 			expect(response.body).toMatchObject({
 				series: null,
 				installment: null,
+				contactId: null,
+				splitContactId: null,
+				debtor: null,
 				propagation: null
 			});
 			expect(await seriesIdsOfUser(user.id)).toEqual([]);
@@ -5222,6 +5246,9 @@ describe("POST /v1/periods/:year/:month/transactions in a section recurring by d
 		expect(response.body).toMatchObject({
 			series: { kind: "recurring", endedAt: null },
 			installment: null,
+			contactId: null,
+			splitContactId: null,
+			debtor: null,
 			propagation: null
 		});
 		expect(await seriesMonths(seriesIdOf(response))).toEqual(["2026-09"]);
@@ -5728,6 +5755,9 @@ describe("PATCH /v1/periods/:year/:month/transactions/:id in a series", () => {
 			expect(response.body).toMatchObject({
 				series: { kind: "recurring", endedAt: null },
 				installment: null,
+				contactId: null,
+				splitContactId: null,
+				debtor: null,
 				propagation: {
 					applied: [
 						{ year: YEAR, month: 10 },
@@ -6295,6 +6325,9 @@ describe("Month journey over HTTP", () => {
 			notes: null,
 			series: null,
 			installment: null,
+			contactId: null,
+			splitContactId: null,
+			debtor: null,
 			items: [],
 			propagation: null
 		});
@@ -7136,6 +7169,9 @@ describe("Series journey over HTTP", () => {
 		expect(arriendo.body).toMatchObject({
 			series: { kind: "recurring" },
 			installment: null,
+			contactId: null,
+			splitContactId: null,
+			debtor: null,
 			propagation: null
 		});
 		const item = await api()
