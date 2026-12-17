@@ -1,4 +1,1 @@
-export interface FieldErrorSource {
-	touched(): boolean;
-	errors(): readonly { message?: string }[];
-}
+export * from "../../shared/utils/field-error.model";
