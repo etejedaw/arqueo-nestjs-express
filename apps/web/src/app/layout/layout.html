@@ -25,6 +25,20 @@
 				>
 			</a>
 
+			<nav aria-label="Principal" class="shrink-0">
+				<a
+					routerLink="/contacts"
+					routerLinkActive="bg-surface !text-fg"
+					ariaCurrentWhenActive="page"
+					class="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-fg-secondary transition hover:bg-surface hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand tap:min-h-[44px] tap:min-w-[44px]"
+				>
+					<span aria-hidden="true" class="material-icons text-lg"
+						>people</span
+					>
+					<span class="max-sm:sr-only">Contactos</span>
+				</a>
+			</nav>
+
 			<div class="ml-auto flex min-w-0 items-center gap-2">
 				@if (user(); as currentUser) {
 				<span

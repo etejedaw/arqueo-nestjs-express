@@ -4,7 +4,7 @@ import {
 	inject,
 	signal
 } from "@angular/core";
-import { RouterLink, RouterOutlet } from "@angular/router";
+import { RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
 
 import { AuthService } from "../core/services/auth";
 import { UiButton, UiToastContainer } from "../shared/ui";
@@ -15,6 +15,7 @@ import { SkipLink } from "./skip-link/skip-link";
 	selector: "app-layout",
 	imports: [
 		RouterLink,
+		RouterLinkActive,
 		RouterOutlet,
 		UiButton,
 		UiToastContainer,

@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { provideRouter } from "@angular/router";
-import { render, screen } from "@testing-library/angular";
+import { render, screen, within } from "@testing-library/angular";
 import userEvent from "@testing-library/user-event";
 import { Subject } from "rxjs";
 
@@ -63,6 +63,16 @@ describe("Layout", () => {
 		expect(
 			screen.getByRole("link", { name: "Saltar al contenido" })
 		).toHaveAttribute("href", "#main-content");
+	});
+
+	it("links to the contacts from the main navigation", async () => {
+		await renderLayout();
+
+		expect(
+			within(
+				screen.getByRole("navigation", { name: "Principal" })
+			).getByRole("link", { name: "Contactos" })
+		).toHaveAttribute("href", "/contacts");
 	});
 
 	it("mounts the single toast container", async () => {
