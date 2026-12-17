@@ -51,6 +51,9 @@ docs: |-
         "endedAt": null
       },
       "installment": { "number": 3, "total": 12 },
+      "contactId": null,
+      "splitContactId": null,
+      "debtor": null,
       "items": []
     }
   ]
@@ -62,6 +65,8 @@ docs: |-
   - `paidAt` es `null` mientras la fila no está pagada.
   - `series` es la serie de la fila (`id`, `kind` `recurring` | `installment` y `endedAt`, `null` mientras siga abierta), o `null` si la fila no es de ninguna.
   - `installment` es `{ number, total }` en una cuota (el número de esta fila y el total de la serie), o `null`. La `description` guarda solo el nombre: el texto "(3/12)" lo arma quien lo muestra.
+  - `contactId` es el contacto que paga o debe la fila y `splitContactId` el que recibe su resto en vez del contacto por defecto de la sección, o `null`.
+  - `debtor` es `{ contactId, amount, sectionId }` en una cuota con deudor: los datos de su fila gemela de este mes. `sectionId` es `null` si el mes no tiene fila gemela. En las demás filas es `null`.
 
   ## Errors
   - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, el usuario del token fue desactivado o borrado, o el token se emitió antes del último cambio de contraseña del usuario. Todos los casos responden igual.

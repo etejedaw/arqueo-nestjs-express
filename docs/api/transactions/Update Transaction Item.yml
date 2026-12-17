@@ -75,6 +75,9 @@ docs: |-
     "notes": "Compras del mes",
     "series": null,
     "installment": null,
+    "contactId": null,
+    "splitContactId": null,
+    "debtor": null,
     "items": [
       {
         "id": "<uuid>",

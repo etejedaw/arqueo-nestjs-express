@@ -1,0 +1,8 @@
+info:
+    name: Contact Summaries
+    seq: 9
+
+request:
+    auth:
+        type: bearer
+        token: "{{TOKEN}}"

@@ -32,9 +32,9 @@ settings:
 docs: |-
   # Create Period
 
-  Crea un mes y copia las secciones del último mes anterior; si no hay, del siguiente más cercano; si no hay ninguno, el mes nace vacío. El orden se conserva: las secciones copiadas quedan con `sortOrder` 0, 1, 2… en el orden que tenían en su mes de origen.
+  Crea un mes y copia las secciones del último mes anterior; si no hay, del siguiente más cercano; si no hay ninguno, el mes nace vacío. El orden se conserva: las secciones copiadas quedan con `sortOrder` 0, 1, 2… en el orden que tenían en su mes de origen. El `defaultContactId` de una sección se copia solo si el contacto sigue activo.
 
-  Después de copiar las secciones, en la misma transacción, arrastra las series: por cada serie del usuario con alguna fila en un mes anterior, toma su fila más reciente anterior al mes nuevo y la crea en él, en la sección con el mismo código, sin pagar y sin ítems. Se arrastra si la serie está abierta o si tiene filas en un mes posterior (un mes intermedio también la recibe), y en una cuota, solo si el número que le toca por la distancia en meses no pasa del total; crear la última cuota cierra la serie. Si el mes nuevo no tiene la sección, esa serie se salta en silencio. Un mes anterior a todos los existentes nace sin filas. Las filas arrastradas quedan, dentro de cada sección, con `sortOrder` 0, 1, 2… según el orden de la fila de la que se copia cada una.
+  Después de copiar las secciones, en la misma transacción, arrastra las series: por cada serie del usuario con alguna fila en un mes anterior, toma su fila más reciente anterior al mes nuevo y la crea en él, en la sección con el mismo código, sin pagar y sin ítems. Se arrastra si la serie está abierta o si tiene filas en un mes posterior (un mes intermedio también la recibe), y en una cuota, solo si el número que le toca por la distancia en meses no pasa del total; crear la última cuota cierra la serie. Si el mes nuevo no tiene la sección, esa serie se salta en silencio. Un mes anterior a todos los existentes nace sin filas. Las filas arrastradas quedan, dentro de cada sección, con `sortOrder` 0, 1, 2… según el orden de la fila de la que se copia cada una. `contactId` y `splitContactId` se copian aunque el contacto esté desactivado, y la fila gemela de un deudor se arrastra como cualquier otra.
 
   **Auth:** Bearer token
 

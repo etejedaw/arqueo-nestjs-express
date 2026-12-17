@@ -1,0 +1,55 @@
+info:
+  name: Get All Contacts
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BASE_URL}}/contacts?scope=active"
+  params:
+    - name: scope
+      value: active
+      type: query
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Get All Contacts
+
+  Lista los contactos del usuario, ordenados por nombre sin distinguir mayúsculas ni tildes.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("contacts:read")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `contacts:read`. El rol `user` y el rol `admin` lo tienen, a través de `contacts:manage`.
+
+  ## Query
+  - `scope` (`active` | `all`, opcional, por defecto `active`) — `all` incluye los desactivados.
+
+  ## Response 200
+  ```json
+  [
+    {
+      "id": "<uuid>",
+      "name": "Prici",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z",
+      "deletedAt": null
+    }
+  ]
+  ```
+
+  `deletedAt` es `null` mientras el contacto está activo.
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, el usuario del token fue desactivado o borrado, o el token se emitió antes del último cambio de contraseña del usuario. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `422 VALIDATION_FAILED` — `scope` no es `active` ni `all`. Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

@@ -1,0 +1,40 @@
+info:
+  name: Deactivate Contact
+  type: http
+  seq: 5
+
+http:
+  method: PATCH
+  url: "{{BASE_URL}}/contacts/{{CONTACT_ID}}/deactivate"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Deactivate Contact
+
+  Desactiva un contacto (softdelete). Conserva su historial en filas, secciones, ajustes y resúmenes, pero no se puede asignar a nada nuevo. Repetirlo no cambia nada.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("contacts:update")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `contacts:update`. El rol `user` y el rol `admin` lo tienen, a través de `contacts:manage`.
+
+  ## Path params
+  - `id` (uuid) — id del contacto. En la colección es `{{CONTACT_ID}}`, que setea `Create Contact`.
+
+  ## Response 204
+  Sin body.
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, el usuario del token fue desactivado o borrado, o el token se emitió antes del último cambio de contraseña del usuario. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `400 BAD_REQUEST` — `id` no es un uuid válido.
+  - `404 CONTACT_NOT_FOUND` — no existe el contacto, o es de otro usuario.
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

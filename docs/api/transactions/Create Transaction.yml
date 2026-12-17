@@ -86,6 +86,10 @@ docs: |-
   - `installment` (`{ number, total }`, opcional) — la fila nace en una serie de cuotas nueva con ese total, como la cuota `number`. Ambos enteros, `1 ≤ number ≤ total ≤ 2147483647`, sin otras claves; se puede partir en una cuota intermedia (`{ "number": 7, "total": 8 }`). Si `number` es el total, la serie nace cerrada.
   - `paidAt`, `seriesId` e `installmentNumber` no se reciben: los pone el servidor. La serie la crea siempre el servidor.
 
+  - `contactId` (uuid o `null`, opcional) — contacto activo que paga o debe la fila.
+  - `splitContactId` (uuid o `null`, opcional) — contacto activo que recibe el resto de la fila en vez del contacto por defecto de su sección. En una sección de ingreso se acepta, sin efecto.
+  - `debtor` (`{ contactId, amount, sectionId }` o `null`, opcional) — solo en una cuota: el contacto que devuelve parte de ella. `amount` es un entero mayor que 0 y `sectionId` una sección de ingreso del mismo mes. Crea en esa sección una fila gemela ("Ripley Prici") con el mismo número de cuota, en su propia serie, y con `scope=following` también en los meses siguientes.
+
   ## Response 201
   ```json
   {
@@ -106,6 +110,9 @@ docs: |-
       "endedAt": null
     },
     "installment": null,
+    "contactId": null,
+    "splitContactId": null,
+    "debtor": null,
     "items": [],
     "propagation": {
       "applied": [
@@ -119,6 +126,8 @@ docs: |-
 
   - `series` es la serie de la fila (`id`, `kind` `recurring` | `installment` y `endedAt`, `null` mientras siga abierta), o `null` si la fila no es de ninguna.
   - `installment` es `{ number, total }` en una cuota (el número de esta fila y el total de la serie), o `null`. La `description` guarda solo el nombre: el texto "(3/12)" lo arma quien lo muestra.
+  - `contactId` es el contacto que paga o debe la fila y `splitContactId` el que recibe su resto en vez del contacto por defecto de la sección, o `null`.
+  - `debtor` es `{ contactId, amount, sectionId }` en una cuota con deudor: los datos de su fila gemela de este mes. `sectionId` es `null` si el mes no tiene fila gemela. En las demás filas es `null`.
   - `propagation` dice a qué meses siguientes llegó el cambio: `applied` lista los meses donde se creó o cambió la fila de la serie y `skipped` los que se saltaron porque no tienen la sección con el mismo código, cada uno como `{ year, month }`, del más antiguo al más reciente. Es `null` cuando el cambio no pasó a otros meses: `scope=this` o una fila sin serie.
 
   Un script `after-response` guarda `id` en la variable `{{TRANSACTION_ID}}`, que usan `Update Transaction`, `Delete Transaction` y los requests de ítems.
@@ -131,6 +140,9 @@ docs: |-
   - `404 PERIOD_NOT_FOUND` — no existe el mes, o es de otro usuario.
   - `404 SECTION_NOT_FOUND` — `sectionId` no es una sección de ese mes.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
+  - `404 CONTACT_NOT_FOUND` — un contacto de `contactId`, `splitContactId` o `debtor` no existe, es de otro usuario o está desactivado.
+  - `404 SECTION_NOT_FOUND` — `debtor.sectionId` no es una sección de ese mes.
+  - `422 VALIDATION_FAILED` en `debtor` — la fila no es una cuota, o `debtor.sectionId` es una sección de egreso.
   - `422 VALIDATION_FAILED` — body inválido según el DTO: `sectionId`, `description` o `amount` ausentes, `sectionId` que no es uuid, `description` vacía, sin letras ni números o de más de 200 caracteres, `amount` no entero o fuera de rango, `shareType` fuera de `percent` y `fixed`, `shareValue` negativo o no entero, `paid` no booleano, `notes` de más de 2000 caracteres, `sortOrder` negativo, no entero o mayor que 2147483647, `recurring` no booleano, `installment` que no es `{ number, total }` con enteros válidos, `recurring: true` junto con `installment`, campos extra no permitidos (incluidos `paidAt`, `seriesId` e `installmentNumber`), `scope` fuera de `this` y `following`, o query params distintos de `scope`. Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
   - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
   - `422 INVALID_SHARE` — `shareType` y `shareValue` no vienen los dos con valor o los dos en `null`, o con `percent` el `shareValue` es mayor que 100.

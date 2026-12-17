@@ -34,7 +34,7 @@ docs: |-
 
   Edita una fila. Es un update parcial: todos los campos del body son opcionales y solo se cambian los que vienen.
 
-  En una fila de una serie, con `scope=following` la `description`, el `amount`, la parte y la `sectionId` que vienen pasan también a las filas de la misma serie en los meses siguientes. `recurring` e `installment` ponen o cortan la serie de la fila.
+  En una fila de una serie, con `scope=following` la `description`, el `amount`, la parte, los contactos y la `sectionId` que vienen pasan también a las filas de la misma serie en los meses siguientes. `recurring` e `installment` ponen o cortan la serie de la fila.
 
   **Auth:** Bearer token
 
@@ -70,12 +70,18 @@ docs: |-
   - `notes: null` borra las notas.
   - `recurring` (boolean) — `true` en una fila sin serie la pone en una serie recurrente nueva (con `scope=following`, la crea también en los meses siguientes); en una fila de una serie cerrada, la pasa a una serie recurrente nueva; en una de una serie recurrente abierta no hace nada. `false` en una fila de una serie, de cualquier tipo, cierra la serie y borra sus filas de los meses siguientes, cualquiera sea el `scope`; la fila queda en la serie. En una fila sin serie no hace nada.
   - `installment` (`{ number, total }`, mismas reglas que en `Create Transaction`) — convierte una fila sin serie en cuota (con `scope=following`, la crea también en los meses siguientes, numerada por la distancia en meses y hasta el total). Las cuotas no se editan una vez puestas.
+  - `contactId` (uuid o `null`, opcional) — contacto activo que paga o debe la fila.
+  - `splitContactId` (uuid o `null`, opcional) — contacto activo que recibe el resto de la fila en vez del contacto por defecto de su sección. En una sección de ingreso se acepta, sin efecto.
+  - `debtor` (`{ contactId, amount, sectionId }` o `null`, opcional) — solo en una cuota: el contacto que devuelve parte de ella. `amount` es un entero mayor que 0 y `sectionId` una sección de ingreso del mismo mes. Crea en esa sección una fila gemela ("Ripley Prici") con el mismo número de cuota, en su propia serie, y con `scope=following` también en los meses siguientes.
+  - En `contactId`, `splitContactId` y `debtor`, `null` lo quita, y repetir el contacto que ya tenía se acepta aunque esté desactivado.
+  - `debtor` cambia el contacto, el monto y la sección de la fila gemela según el `scope`, y la crea si falta. `null` la borra: con `scope=this` solo la de este mes, y con `scope=following` desde este mes en adelante.
+  - `recurring: false` corta también la serie gemela y borra sus filas de los meses siguientes.
   - `recurring: true` no se combina con `installment`.
   - El `recurringByDefault` de la sección solo vale al crear una fila: editarla, o moverla a una sección recurrente por defecto, no la pone en una serie.
 
   Con `scope=following`, en una fila de una serie:
 
-  - `description`, `amount`, `shareType`, `shareValue` y `sectionId` pasan a las filas de la misma serie en los meses siguientes, aunque se hayan editado a mano. `notes`, `paid` y `sortOrder` nunca pasan.
+  - `description`, `amount`, `shareType`, `shareValue`, `contactId`, `splitContactId` y `sectionId` pasan a las filas de la misma serie en los meses siguientes, aunque se hayan editado a mano. `notes`, `paid` y `sortOrder` nunca pasan.
   - La parte pasa completa: si viene `shareType` o `shareValue`, las filas siguientes reciben los dos valores que quedan en esta fila.
   - `sectionId` se traduce a la sección con el mismo código de cada mes; un mes sin esa sección se salta entero y queda en `propagation.skipped`.
   - En un mes cuya fila tiene ítems, `amount` no se toca y el resto sí.
@@ -100,6 +106,9 @@ docs: |-
       "endedAt": null
     },
     "installment": null,
+    "contactId": null,
+    "splitContactId": null,
+    "debtor": null,
     "items": [],
     "propagation": null
   }
@@ -107,7 +116,9 @@ docs: |-
 
   - `series` es la serie de la fila (`id`, `kind` `recurring` | `installment` y `endedAt`, `null` mientras siga abierta), o `null` si la fila no es de ninguna.
   - `installment` es `{ number, total }` en una cuota (el número de esta fila y el total de la serie), o `null`. La `description` guarda solo el nombre: el texto "(3/12)" lo arma quien lo muestra.
-  - `propagation` dice a qué meses siguientes llegó el cambio: `applied` lista los meses donde se creó o cambió la fila de la serie y `skipped` los que se saltaron porque no tienen la sección con el mismo código, cada uno como `{ year, month }`, del más antiguo al más reciente. Es `null` cuando el cambio no pasó a otros meses: `scope=this` o una fila sin serie. Con `scope=following` en una fila de una serie siempre es un objeto: con listas vacías si el body no trae nada que pase a otros meses, y con `recurring: false` `applied` lista los meses cuyas filas se borraron.
+  - `contactId` es el contacto que paga o debe la fila y `splitContactId` el que recibe su resto en vez del contacto por defecto de la sección, o `null`.
+  - `debtor` es `{ contactId, amount, sectionId }` en una cuota con deudor: los datos de su fila gemela de este mes. `sectionId` es `null` si el mes no tiene fila gemela. En las demás filas es `null`.
+  - `propagation` (que suma los meses de la fila y los de su fila gemela; un mes saltado por una de las dos va en `skipped`) dice a qué meses siguientes llegó el cambio: `applied` lista los meses donde se creó o cambió la fila de la serie y `skipped` los que se saltaron porque no tienen la sección con el mismo código, cada uno como `{ year, month }`, del más antiguo al más reciente. Es `null` cuando el cambio no pasó a otros meses: `scope=this` o una fila sin serie. Con `scope=following` en una fila de una serie siempre es un objeto: con listas vacías si el body no trae nada que pase a otros meses, y con `recurring: false` `applied` lista los meses cuyas filas se borraron.
 
   ## Errors
   - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, el usuario del token fue desactivado o borrado, o el token se emitió antes del último cambio de contraseña del usuario. Todos los casos responden igual.
@@ -122,6 +133,9 @@ docs: |-
   - `409 TRANSACTION_AMOUNT_FROM_ITEMS` — la fila tiene ítems y el `amount` enviado es distinto del actual.
   - `409 INSTALLMENT_ALREADY_SET` — la fila ya es una cuota y llega `recurring: true` o `installment`.
   - `409 TRANSACTION_ALREADY_IN_SERIES` — llega `installment` y la fila es de una serie recurrente, abierta o cerrada.
+  - `404 CONTACT_NOT_FOUND` — un contacto nuevo de `contactId`, `splitContactId` o `debtor` no existe, es de otro usuario o está desactivado.
+  - `404 SECTION_NOT_FOUND` — `debtor.sectionId` no es una sección de ese mes.
+  - `422 VALIDATION_FAILED` en `debtor` — la fila no es una cuota, o `debtor.sectionId` es una sección de egreso.
   - `422 VALIDATION_FAILED` — body inválido según el DTO, con las mismas causas que en `Create Transaction` (aquí ningún campo es obligatorio, y `recurring` e `installment` no aceptan `null`). Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
   - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
   - `422 INVALID_SHARE` — la parte que queda (la enviada más la que ya tenía la fila) tiene solo uno de `shareType` y `shareValue`, o con `percent` el `shareValue` es mayor que 100.

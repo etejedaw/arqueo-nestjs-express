@@ -71,6 +71,7 @@ docs: |-
   - `recurringByDefault` (boolean, opcional, por defecto `false`): los movimientos nuevos de la sección nacen como recurrentes.
   - `shareType` (`percent` | `fixed`, opcional, por defecto `percent`).
   - `shareValue` (number, opcional, por defecto 100; con `percent` va de 0 a 100).
+  - `defaultContactId` (uuid o `null`, opcional) — contacto activo que recibe el resto (monto menos parte propia) de las filas de la sección. Al crear un mes se copia solo si sigue activo.
   - `code` (slug `^[a-z0-9]+(-[a-z0-9]+)*$`, opcional).
   - `connect` (boolean, opcional).
 
@@ -91,7 +92,8 @@ docs: |-
     "countsInTotal": true,
     "recurringByDefault": false,
     "shareType": "percent",
-    "shareValue": 100
+    "shareValue": 100,
+    "defaultContactId": null
   }
   ```
 
@@ -105,6 +107,7 @@ docs: |-
   - `404 PERIOD_NOT_FOUND` — no existe el mes, o es de otro usuario.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
   - `409 SECTION_CODE_ALREADY_IN_USE` — se mandó un `code` que ya existe en ese mes.
+  - `404 CONTACT_NOT_FOUND` — `defaultContactId` no existe, es de otro usuario o está desactivado.
   - `422 VALIDATION_FAILED` — body inválido según el DTO: `name` o `type` ausentes, `type` fuera de `income` y `expense`, `sortOrder` negativo o no entero, `countsInTotal`, `recurringByDefault` o `connect` no booleanos, `shareType` fuera de `percent` y `fixed`, `shareValue` negativo o no entero, `code` que no es un slug, o campos extra no permitidos. Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
   - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
   - `422 INVALID_SHARE` — con `shareType` `percent`, `shareValue` es mayor que 100.

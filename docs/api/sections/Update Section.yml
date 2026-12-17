@@ -58,6 +58,8 @@ docs: |-
 
   Se pueden editar `name`, `description`, `sortOrder`, `countsInTotal`, `recurringByDefault`, `shareType` y `shareValue`. `code` y `type` no cambian.
 
+  - `defaultContactId` (uuid o `null`, opcional) — contacto activo que recibe el resto (monto menos parte propia) de las filas de la sección. `null` lo quita. Repetir el que ya tenía se acepta aunque esté desactivado. Al crear un mes se copia solo si sigue activo.
+
   ## Response 200
   ```json
   {
@@ -70,7 +72,8 @@ docs: |-
     "countsInTotal": true,
     "recurringByDefault": false,
     "shareType": "percent",
-    "shareValue": 100
+    "shareValue": 100,
+    "defaultContactId": null
   }
   ```
 
@@ -82,6 +85,7 @@ docs: |-
   - `404 PERIOD_NOT_FOUND` — no existe el mes, o es de otro usuario.
   - `404 SECTION_NOT_FOUND` — no existe la sección en ese mes.
   - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
+  - `404 CONTACT_NOT_FOUND` — `defaultContactId` cambia a un contacto que no existe, es de otro usuario o está desactivado.
   - `422 VALIDATION_FAILED` — body inválido según el DTO: `name` vacío, `sortOrder` negativo o no entero, `countsInTotal` o `recurringByDefault` no booleanos, `shareType` fuera de `percent` y `fixed`, `shareValue` negativo o no entero, o campos extra no permitidos (incluidos `code` y `type`). Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
   - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
   - `422 INVALID_SHARE` — con `shareType` `percent`, la parte que queda (la enviada o la que ya tenía la sección) es mayor que 100.

@@ -26,6 +26,8 @@ docs: |-
 
   En una fila de una serie, `scope=this` borra solo esta fila y la serie sigue: el mes siguiente que se cree la sigue arrastrando, con el número de cuota que le toca. `scope=following` borra también las filas de la misma serie en los meses siguientes, con sus ítems, y cierra la serie.
 
+  En una cuota con deudor, `scope=this` deja la fila gemela y `scope=following` borra también las filas gemelas desde este mes y cierra su serie.
+
   **Auth:** Bearer token
 
   El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.

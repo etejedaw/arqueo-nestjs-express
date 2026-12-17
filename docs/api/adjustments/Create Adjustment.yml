@@ -1,0 +1,86 @@
+info:
+  name: Create Adjustment
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{BASE_URL}}/periods/{{YEAR}}/{{MONTH}}/adjustments"
+  body:
+    type: json
+    data: |-
+      {
+        "contactId": "{{CONTACT_ID}}",
+        "description": "Remanente Crédito",
+        "amount": 90000
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("ADJUSTMENT_ID", res.body.id)
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Create Adjustment
+
+  Agrega una línea manual, con signo, al resumen de un contacto en un mes. No suma a los totales del mes ni se copia al siguiente.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("adjustments:create")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `adjustments:create`. El rol `user` y el rol `admin` lo tienen, a través de `adjustments:manage`.
+
+  ## Path params
+  - `year` (int) — año del mes, de 2000 a 2100. En la colección es `{{YEAR}}`, que setea `Create Period`.
+  - `month` (int) — mes, de 1 a 12. En la colección es `{{MONTH}}`, que setea `Create Period`.
+
+  ## Request body
+  ```json
+  {
+    "contactId": "{{CONTACT_ID}}",
+    "description": "Remanente Crédito",
+    "amount": 90000
+  }
+  ```
+
+  - `contactId` (uuid, obligatorio) — un contacto activo.
+  - `description` (string, obligatorio, 1 a 200 caracteres, con al menos una letra o un número).
+  - `amount` (int con signo, obligatorio, distinto de 0).
+  - `sortOrder` (int de 0 a 2147483647, opcional). Si no viene, va al final de los ajustes del contacto en ese mes.
+
+  ## Response 201
+  ```json
+  {
+    "id": "<uuid>",
+    "contactId": "<uuid>",
+    "description": "Remanente Crédito",
+    "amount": 90000,
+    "sortOrder": 0,
+    "createdAt": "2026-12-01T12:00:00.000Z",
+    "updatedAt": "2026-12-01T12:00:00.000Z"
+  }
+  ```
+
+  Un script `after-response` guarda `id` en la variable `{{ADJUSTMENT_ID}}`.
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, el usuario del token fue desactivado o borrado, o el token se emitió antes del último cambio de contraseña del usuario. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `400 BAD_REQUEST` — `year` o `month` no son enteros escritos en decimal (`abc`, `9.5`, `0x9` o `9e0`).
+  - `400 INVALID_PERIOD` — `year` o `month` están fuera de rango (`year` de 2000 a 2100, `month` de 1 a 12).
+  - `404 PERIOD_NOT_FOUND` — no existe el mes, o es de otro usuario.
+  - `404 CONTACT_NOT_FOUND` — el contacto no existe, es de otro usuario o está desactivado.
+  - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
+  - `422 VALIDATION_FAILED` — body inválido según el DTO: un campo obligatorio ausente, `amount` 0 o no entero, `sortOrder` negativo, o campos extra no permitidos. Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
+  - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.

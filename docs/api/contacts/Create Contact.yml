@@ -1,0 +1,69 @@
+info:
+  name: Create Contact
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{BASE_URL}}/contacts"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Prici"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("CONTACT_ID", res.body.id)
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  # Create Contact
+
+  Crea un contacto: una persona con la que el usuario lleva cuentas, sin login.
+
+  **Auth:** Bearer token
+
+  El token lo hereda de la carpeta, que usa la variable `{{TOKEN}}` que guarda `Login` en su script `after-response`: hay que loguearse antes.
+
+  Lleva `@Auth("contacts:create")`: `JwtAuthGuard` exige sesión y después `PermissionsGuard` exige el permiso `contacts:create`. El rol `user` y el rol `admin` lo tienen, a través de `contacts:manage`.
+
+  ## Request body
+  ```json
+  {
+    "name": "Prici"
+  }
+  ```
+
+  - `name` (string, obligatorio, 1 a 80 caracteres, con al menos una letra o un número). Se guarda sin espacios en los extremos. No es único.
+
+  ## Response 201
+  ```json
+  {
+    "id": "<uuid>",
+    "name": "Prici",
+    "createdAt": "2026-12-01T12:00:00.000Z",
+    "updatedAt": "2026-12-01T12:00:00.000Z",
+    "deletedAt": null
+  }
+  ```
+
+  Un script `after-response` guarda `id` en la variable `{{CONTACT_ID}}`.
+
+  ## Errors
+  - `401 UNAUTHORIZED` — falta el header `Authorization`, el esquema no es `Bearer`, el token está mal formado, expiró o se firmó con otro secreto, el usuario del token fue desactivado o borrado, o el token se emitió antes del último cambio de contraseña del usuario. Todos los casos responden igual.
+  - `403 FORBIDDEN` — el usuario del token no tiene el permiso requerido.
+  - `400 BAD_REQUEST` — el body no es JSON válido; lo rechaza el body parser de Express antes de validar el DTO.
+  - `422 VALIDATION_FAILED` — `name` ausente, vacío, de más de 80 caracteres o sin letras ni números, o campos extra no permitidos. Responde `details: [{ field, messages }]` con un solo mensaje en inglés por campo.
+  - `415 UNSUPPORTED_MEDIA_TYPE` — el request trae body y su `Content-Type` no es `application/json` (con o sin `charset`).
+  - `429 TOO_MANY_REQUESTS` — `ThrottlerGuard` global, más de 100 requests por minuto.
