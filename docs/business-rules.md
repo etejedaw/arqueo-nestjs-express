@@ -1,6 +1,6 @@
 # Business Rules
 
-Cómo lleva sus finanzas quien usa Arqueo. Son los hechos del negocio que el código implementa y que explican sus decisiones: si una de estas reglas cambia, cambia el código. Cada regla dice qué implica en el sistema; el cómo técnico está en [`architecture.md`](architecture.md). Una regla explica una decisión del código que sin ella sería ambigua; lo que se entiende leyendo el código, como los campos de una entidad o el valor de un límite, no va aquí. Cada regla nombra la decisión que explica, sin detallar cómo se implementa, y dice lo que hace el backend, no cómo lo muestra una pantalla. Lo que todavía no se construye (contactos, boletas, correos, integraciones) es planificación y no va aquí.
+Cómo lleva sus finanzas quien usa Arqueo. Son los hechos del negocio que el código implementa y que explican sus decisiones: si una de estas reglas cambia, cambia el código. Cada regla dice qué implica en el sistema; el cómo técnico está en [`architecture.md`](architecture.md). Una regla explica una decisión del código que sin ella sería ambigua; lo que se entiende leyendo el código, como los campos de una entidad o el valor de un límite, no va aquí. Cada regla nombra la decisión que explica, sin detallar cómo se implementa, y dice lo que hace el backend, no cómo lo muestra una pantalla. Lo que todavía no se construye (boletas, correos, integraciones) es planificación y no va aquí.
 
 ## La instancia y sus cuentas
 
@@ -59,6 +59,27 @@ Cómo lleva sus finanzas quien usa Arqueo. Son los hechos del negocio que el có
 - **Editar una fila para este y los siguientes meses es corregir la serie.** Por eso la descripción, el monto, la parte y la sección que se cambian pasan a las filas de la misma serie en los meses siguientes, aunque se hayan editado a mano. Las notas, el pago y el orden son de cada mes y nunca pasan. En un mes cuya fila tiene ítems el monto lo dan sus ítems y no se toca, pero lo demás sí. La parte pasa completa, con su tipo y su valor, para que ninguna fila quede con una parte a medias.
 - **Dejar de repetir algo es cortar la serie desde ese mes.** Por eso marcar como no recurrente una fila de una serie, de cualquier tipo, cierra la serie y borra sus filas de los meses siguientes, y la fila queda en la serie como su último registro. Borrar una fila solo de este mes deja seguir la serie; borrarla de este y los siguientes borra también las filas siguientes de la serie y la cierra.
 - **Lo que se vuelve a repetir es una serie nueva.** Por eso marcar como recurrente una fila sin serie, o una de una serie ya cerrada, empieza una serie nueva y la fila pasa a ella; en una serie recurrente abierta no cambia nada. Marcar como cuota una fila sin serie la convierte en la cuota indicada.
+
+## Los contactos
+
+- **Un contacto es alguien con quien se llevan cuentas, no un usuario.** Por eso no tiene login, es solo de quien lo anota y dos pueden llamarse igual.
+- **Dejar de llevar cuentas con alguien no borra lo que ya hubo.** Por eso un contacto se desactiva y se reactiva, pero no se borra: desactivado sigue en las filas, secciones, ajustes y resúmenes que ya lo tenían, y no se puede asignar a nada nuevo. Mantenerlo donde ya estaba no es asignarlo, así que editar otra cosa de ese registro no se rechaza.
+- **Con una misma persona se suele compartir una sección entera.** Por eso la sección tiene un contacto por defecto, que recibe el resto de sus filas (el monto menos la parte propia), y una fila puede mandar su resto a otro contacto. El resto va completo a una sola persona. En una sección de ingreso ese contacto se acepta, pero no tiene efecto: lo que se comparte son los gastos.
+- **Quién debe una fila es distinto de con quién se comparte.** Por eso una fila puede tener además un contacto propio, el que la paga o la debe, y las dos cosas no se afectan entre sí.
+- **Lo que se repite se repite con las mismas personas.** Por eso la fila que una serie crea en otro mes copia sus dos contactos aunque estén desactivados, porque es la misma cuenta que sigue, y un cambio de contacto pasa a los meses siguientes con el mismo alcance que la parte. Un mes nuevo, en cambio, copia el contacto por defecto de una sección solo si sigue activo: ese contacto decide sobre filas que todavía no existen.
+
+## El deudor de una cuota
+
+- **A veces otra persona devuelve parte de una compra en cuotas propia**, como quien paga 210.000 de una cuota de 510.000. Lo que devuelve es un ingreso. Por eso marcar el deudor crea su propia fila en la sección de ingreso elegida, con el nombre de la compra y el del contacto, el mismo número de cuota y el monto que devuelve, en una serie gemela que avanza cada mes como cualquier otra. Solo una cuota puede tener deudor.
+- **La fila del deudor es una fila más.** Por eso sigue la parte de su sección, se paga y se edita por separado, y renombrar la compra no la renombra: el texto se arma al crearla o al cambiar de contacto. El deudor de un mes se lee de su fila de ese mes, y solo si no la tiene, de la serie.
+- **Cambiar el deudor sigue el alcance de la serie.** Por eso el monto, el contacto y la sección cambian en la fila gemela de este mes o también en las siguientes, y se crea la que falte, sin pasar del mes en que se cortó la cuota. Un mes sin la sección se salta, y la respuesta lo cuenta como saltado aunque la cuota sí haya cambiado en él, para que se revise.
+- **Quitar el deudor no borra lo que ya devolvió.** Por eso se borran las filas gemelas desde este mes y las anteriores quedan. Quitarlo solo de este mes borra solo esa fila y la serie gemela sigue, salvo que fuera la única. Volver a poner un deudor sigue la misma serie gemela.
+- **Sin cuota no hay nada que devolver.** Por eso cortar la serie original, o borrarla de este y los siguientes meses, hace lo mismo con la gemela. Borrar la cuota de un solo mes deja la fila del deudor, porque lo que debe no depende de que esa fila esté anotada.
+
+## Las cuentas con un contacto
+
+- **El resumen de un contacto dice cuánto le toca pagar este mes.** Por eso suma tres grupos: el resto de los gastos que se comparten con esa persona, la parte propia de las filas que debe y los ajustes. Incluye las secciones que no cuentan en el total del mes, porque la deuda existe igual. Se calcula al consultar y se rechaza si no puede mostrarse exacto, como el resumen del mes.
+- **No toda cuenta con alguien es un gasto o un ingreso**, como un saldo a favor que quedó del mes anterior. Por eso un ajuste es una línea con signo que solo existe en el resumen del contacto: no suma a los totales del mes ni se copia al siguiente. Los ajustes de un contacto desactivado se pueden corregir y borrar, pero no agregar.
 
 ## El resumen del mes
 
