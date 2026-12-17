@@ -13,6 +13,7 @@ export interface Section {
 	recurringByDefault: boolean;
 	shareType: ShareType;
 	shareValue: number;
+	defaultContactId: string | null;
 }
 
 export interface SectionCode {
@@ -29,6 +30,7 @@ export interface CreateSectionBody {
 	recurringByDefault?: boolean;
 	shareType?: ShareType;
 	shareValue?: number;
+	defaultContactId?: string | null;
 	code?: string;
 	connect?: boolean;
 }
@@ -42,5 +44,6 @@ export type UpdateSectionBody = Partial<
 		| "recurringByDefault"
 		| "shareType"
 		| "shareValue"
+		| "defaultContactId"
 	> & { description: string | null }
 >;

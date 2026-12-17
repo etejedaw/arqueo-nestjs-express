@@ -20,7 +20,8 @@ const home: Section = {
 	countsInTotal: true,
 	recurringByDefault: true,
 	shareType: "percent",
-	shareValue: 50
+	shareValue: 50,
+	defaultContactId: null
 };
 
 describe("SectionsService", () => {

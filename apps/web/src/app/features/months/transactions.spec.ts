@@ -27,6 +27,9 @@ const rent: Transaction = {
 	notes: null,
 	series: { id: "series-1", kind: "recurring", endedAt: null },
 	installment: null,
+	contactId: null,
+	splitContactId: null,
+	debtor: null,
 	items: []
 };
 

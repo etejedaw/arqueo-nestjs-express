@@ -1,4 +1,5 @@
 import {
+	type Contact,
 	type MonthSummary,
 	type Section,
 	type SummarySection,
@@ -17,6 +18,18 @@ export function sectionFixture(extra: Partial<Section> = {}): Section {
 		recurringByDefault: false,
 		shareType: "percent",
 		shareValue: 100,
+		defaultContactId: null,
+		...extra
+	};
+}
+
+export function contactFixture(extra: Partial<Contact> = {}): Contact {
+	return {
+		id: "c-prici",
+		name: "Prici",
+		createdAt: "2026-12-01T12:00:00.000Z",
+		updatedAt: "2026-12-01T12:00:00.000Z",
+		deletedAt: null,
 		...extra
 	};
 }
@@ -36,6 +49,9 @@ export function rowFixture(extra: Partial<Transaction> = {}): Transaction {
 		notes: null,
 		series: null,
 		installment: null,
+		contactId: null,
+		splitContactId: null,
+		debtor: null,
 		items: [],
 		...extra
 	};

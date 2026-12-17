@@ -24,6 +24,9 @@ const groceries: Transaction = {
 	notes: null,
 	series: null,
 	installment: null,
+	contactId: null,
+	splitContactId: null,
+	debtor: null,
 	items: [
 		{
 			id: "i-jumbo",

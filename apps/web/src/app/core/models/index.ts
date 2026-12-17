@@ -1,5 +1,11 @@
 export type { ApiErrorBody, ApiValidationDetail } from "./api-error.model";
 export type { AccessTokenResponse, LoginCredentials } from "./auth.model";
+export type {
+	Contact,
+	ContactScope,
+	CreateContactBody,
+	UpdateContactBody
+} from "./contact.model";
 export type { MonthRef, Period } from "./period.model";
 export type {
 	CreateSectionBody,
@@ -18,6 +24,8 @@ export type {
 	Propagation,
 	SeriesKind,
 	Transaction,
+	TransactionDebtor,
+	TransactionDebtorBody,
 	TransactionItem,
 	TransactionScope,
 	TransactionSeries,

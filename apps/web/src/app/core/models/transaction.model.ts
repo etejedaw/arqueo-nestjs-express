@@ -26,6 +26,19 @@ export interface TransactionItem {
 	date: string;
 }
 
+export interface TransactionDebtorBody {
+	contactId: string;
+	amount: number;
+	sectionId: string;
+}
+
+export interface TransactionDebtor extends Omit<
+	TransactionDebtorBody,
+	"sectionId"
+> {
+	sectionId: string | null;
+}
+
 export interface Transaction {
 	id: string;
 	sectionId: string;
@@ -40,6 +53,9 @@ export interface Transaction {
 	notes: string | null;
 	series: TransactionSeries | null;
 	installment: Installment | null;
+	contactId: string | null;
+	splitContactId: string | null;
+	debtor: TransactionDebtor | null;
 	items: TransactionItem[];
 }
 
@@ -63,6 +79,9 @@ export interface CreateTransactionBody {
 	sortOrder?: number;
 	recurring?: boolean;
 	installment?: Installment;
+	contactId?: string | null;
+	splitContactId?: string | null;
+	debtor?: TransactionDebtorBody | null;
 }
 
 export type UpdateTransactionBody = Partial<
@@ -78,6 +97,9 @@ export type UpdateTransactionBody = Partial<
 		| "sortOrder"
 		| "recurring"
 		| "installment"
+		| "contactId"
+		| "splitContactId"
+		| "debtor"
 	>
 >;
 
