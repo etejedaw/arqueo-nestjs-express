@@ -24,6 +24,7 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
 	USER_NOT_FOUND: "El usuario no existe.",
 	EMAIL_ALREADY_IN_USE: "Ya hay un usuario con ese email.",
 	LAST_ADMIN: "La instancia no puede quedar sin un administrador activo.",
+	CONTACT_NOT_FOUND: "El contacto no existe o está desactivado.",
 	PERIOD_NOT_FOUND: "El mes no existe.",
 	PERIOD_ALREADY_EXISTS: "Ese mes ya existe.",
 	INVALID_PERIOD: "El mes está fuera del rango permitido.",

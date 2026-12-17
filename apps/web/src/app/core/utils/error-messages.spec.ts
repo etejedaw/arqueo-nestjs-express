@@ -67,6 +67,7 @@ describe("errorMessage", () => {
 			"USER_NOT_FOUND",
 			"EMAIL_ALREADY_IN_USE",
 			"LAST_ADMIN",
+			"CONTACT_NOT_FOUND",
 			"PERIOD_NOT_FOUND",
 			"PERIOD_ALREADY_EXISTS",
 			"INVALID_PERIOD",
