@@ -1,0 +1,133 @@
+<section
+	class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-6 pt-7 pb-5 max-sm:grid-cols-1 max-sm:gap-4 max-sm:pt-4"
+>
+	<div class="min-w-0">
+		<span uiEyebrow tone="brand">Cuentas con otros</span>
+		<h1
+			class="m-0 mt-1 font-display text-3xl leading-tight font-bold tracking-tight"
+		>
+			Contactos
+		</h1>
+		<p class="m-0 mt-2 max-w-prose text-sm text-fg-secondary">
+			Las personas con las que compartes gastos o que te deben plata.
+		</p>
+	</div>
+	@if (contacts.hasValue() && hasContacts()) {
+	<button uiButton type="button" (click)="openEditor()">
+		<span aria-hidden="true" class="material-icons text-lg"
+			>person_add</span
+		>
+		Nuevo contacto
+	</button>
+	}
+</section>
+
+@if (contacts.hasValue()) { @if (hasContacts()) { @if (hasDeactivated()) {
+<ui-segmented-control
+	class="mb-3.5"
+	label="Contactos que se muestran"
+	[options]="viewOptions()"
+	[value]="view()"
+	(valueChange)="chooseView($event)"
+/>
+} @if (shown().length > 0) {
+<ul
+	aria-label="Contactos"
+	class="m-0 list-none overflow-hidden rounded-card border border-line bg-surface p-0 shadow-card"
+>
+	@for (contact of shown(); track contact.id) {
+	<li
+		class="flex min-h-[52px] items-center gap-3 border-line py-1.5 pr-2 pl-4 not-first:border-t"
+		[attr.aria-busy]="status.isSaving(contact) || null"
+	>
+		<span
+			aria-hidden="true"
+			class="material-icons text-xl"
+			[class.text-brand]="contact.deletedAt === null"
+			[class.text-fg-muted]="contact.deletedAt !== null"
+			>{{ contact.deletedAt === null ? "person" : "person_off" }}</span
+		>
+		<span
+			class="min-w-0 flex-1 truncate"
+			[class.text-fg-secondary]="contact.deletedAt !== null"
+			>{{ contact.name }}</span
+		>
+		<div class="flex gap-1 max-sm:hidden pointer-coarse:hidden">
+			@for (action of actionsOf(contact); track action.id) {
+			<button
+				uiIconButton
+				type="button"
+				[attr.aria-label]="action.label + ' ' + contact.name"
+				[title]="action.label"
+				(click)="onAction(contact, action.id)"
+			>
+				<span aria-hidden="true" class="material-icons text-xl"
+					>{{ action.icon }}</span
+				>
+			</button>
+			}
+		</div>
+		<div class="hidden max-sm:block pointer-coarse:block">
+			<ui-action-menu
+				[label]="'Acciones de ' + contact.name"
+				[heading]="contact.name"
+				[items]="actionsOf(contact)"
+				(selected)="onAction(contact, $event)"
+			/>
+		</div>
+	</li>
+	}
+</ul>
+} @else {
+<p
+	class="m-0 rounded-card border border-dashed border-line-hover px-4 py-5 text-compact text-fg-secondary"
+>
+	No tienes contactos activos. Crea uno o reactiva uno de los desactivados.
+</p>
+} @if (view() === "deactivated") {
+<p class="m-0 mt-3 text-xs text-fg-muted">
+	Un contacto desactivado sigue en los meses donde ya estaba, pero no se puede
+	asignar a nada nuevo ni renombrar.
+</p>
+} } @else {
+<ui-empty-state
+	class="rounded-card border border-line bg-surface"
+	icon="people"
+	heading="Todavía no tienes contactos"
+	hint="Crea uno para indicar a quién le toca el resto de un gasto compartido o quién te debe una fila."
+>
+	<button uiButton type="button" (click)="openEditor()">
+		<span aria-hidden="true" class="material-icons text-lg"
+			>person_add</span
+		>
+		Nuevo contacto
+	</button>
+</ui-empty-state>
+} } @else if (contacts.error()) {
+<ui-empty-state
+	class="rounded-card border border-line bg-surface"
+	icon="cloud_off"
+	heading="No pudimos cargar tus contactos"
+	hint="Puede ser la conexión o el servidor. Tus datos no se tocaron."
+>
+	<button uiButton type="button" (click)="retry()">
+		<span aria-hidden="true" class="material-icons text-lg">refresh</span>
+		Reintentar
+	</button>
+</ui-empty-state>
+} @else {
+<div
+	aria-hidden="true"
+	class="overflow-hidden rounded-card border border-line bg-surface"
+>
+	@for (row of skeletonRows; track row) {
+	<div
+		class="flex min-h-[52px] items-center gap-3 border-line px-4 not-first:border-t"
+	>
+		<ui-skeleton variant="circle" class="size-5" />
+		<ui-skeleton variant="text" class="w-40" />
+	</div>
+	}
+</div>
+<p class="sr-only" role="status">Cargando los contactos</p>
+}

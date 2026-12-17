@@ -36,6 +36,14 @@ export const routes: Routes = [
 					)
 			},
 			{
+				path: "contacts",
+				title: "Contactos · Arqueo",
+				loadComponent: () =>
+					import("./features/contacts/contacts-page/contacts-page").then(
+						m => m.ContactsPage
+					)
+			},
+			{
 				path: "403",
 				title: "Sin acceso · Arqueo",
 				loadComponent: () =>
