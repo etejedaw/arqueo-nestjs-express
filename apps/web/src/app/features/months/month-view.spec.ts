@@ -44,4 +44,20 @@ describe("buildMonthView", () => {
 		]);
 		expect(view.expense.cards[0].rows).toEqual([]);
 	});
+
+	it("hands the contact names to every card", () => {
+		const names = new Map([["c-prici", "Prici"]]);
+		const view = buildMonthView(
+			{
+				summary: summaryFixture({
+					sections: [summarySectionFixture()]
+				}),
+				sections: [sectionFixture()],
+				rows: []
+			},
+			names
+		);
+
+		expect(view.expense.cards[0].contactNames).toBe(names);
+	});
 });

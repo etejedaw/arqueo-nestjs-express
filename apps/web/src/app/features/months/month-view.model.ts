@@ -6,10 +6,13 @@ import {
 	type Transaction
 } from "../../core/models";
 
+export type ContactNames = ReadonlyMap<string, string>;
+
 export interface SectionCard {
 	summary: SummarySection;
 	section: Section;
 	rows: Transaction[];
+	contactNames: ContactNames;
 }
 
 export interface MonthColumn {

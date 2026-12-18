@@ -8,6 +8,7 @@ import {
 
 import { type Transaction } from "../../../../core/models";
 import { UiActionMenu, type UiActionMenuItem } from "../../../../shared/ui";
+import { restLabel } from "../../contact-label";
 import { type PaidToggle } from "../../inject-paid-toggle";
 import { formatMoney } from "../../money";
 import { MoneyPipe } from "../../money.pipe";
@@ -53,13 +54,24 @@ const CARD_ACTIONS: readonly UiActionMenuItem[] = [
 					>
 						{{ card().section.name }}
 					</h3>
-					@if (shareChip() || !countsInTotal()) {
+					@if (shareChip() || restChip() || !countsInTotal()) {
 						<p class="m-0 mt-1 flex flex-wrap gap-1.5">
 							@if (shareChip(); as share) {
 								<span
 									class="inline-flex items-center rounded-full bg-brand-subtle px-1.5 text-caption leading-normal font-medium text-brand"
 									>{{ share }}</span
 								>
+							}
+							@if (restChip(); as rest) {
+								<span
+									class="inline-flex max-w-full items-center gap-[3px] rounded-full border border-line px-1.5 text-caption leading-normal font-medium text-fg-secondary"
+								>
+									<span
+										aria-hidden="true"
+										class="material-icons !text-xs"
+										>call_split</span
+									><span class="truncate">{{ rest }}</span>
+								</span>
 							}
 							@if (!countsInTotal()) {
 								<span
@@ -104,6 +116,7 @@ const CARD_ACTIONS: readonly UiActionMenuItem[] = [
 						<li>
 							<app-transaction-line
 								[row]="row"
+								[contactNames]="card().contactNames"
 								[paid]="paid().isPaid(row)"
 								[saving]="paid().isSaving(row)"
 								(paidChange)="paid().toggle(row, $event)"
@@ -157,6 +170,13 @@ export class SectionCard {
 		return shareValue === FULL_SHARE_PERCENT
 			? null
 			: `Mi parte ${shareValue}%`;
+	});
+
+	protected readonly restChip = computed(() => {
+		const { section, contactNames } = this.card();
+		return section.defaultContactId
+			? restLabel(contactNames, section.defaultContactId)
+			: null;
 	});
 
 	protected onAction(id: string) {

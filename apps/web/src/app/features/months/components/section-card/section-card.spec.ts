@@ -31,6 +31,7 @@ function cardData(extra: Partial<SectionCardData> = {}): SectionCardData {
 				myShare: 12495
 			})
 		],
+		contactNames: new Map([["c-prici", "Prici"]]),
 		...extra
 	};
 }
@@ -118,6 +119,32 @@ describe("SectionCard", () => {
 		expect(
 			within(article).getByText("Mi parte $150.000")
 		).toBeInTheDocument();
+	});
+
+	it("says who gets the rest and passes the names on to its rows", async () => {
+		const { article } = await renderCard(
+			cardData({
+				section: sectionFixture({
+					shareValue: 50,
+					defaultContactId: "c-prici"
+				}),
+				rows: [rowFixture({ contactId: "c-prici" })]
+			})
+		);
+
+		expect(article.getByText("Resto a Prici")).toBeInTheDocument();
+		expect(article.getByText("Prici")).toBeInTheDocument();
+	});
+
+	it("still says that the rest is assigned while the name is missing", async () => {
+		const { article } = await renderCard(
+			cardData({
+				section: sectionFixture({ defaultContactId: "c-prici" }),
+				contactNames: new Map()
+			})
+		);
+
+		expect(article.getByText("Resto asignado")).toBeInTheDocument();
 	});
 
 	it("toggles a row through the paid toggle and keeps a saving row busy", async () => {

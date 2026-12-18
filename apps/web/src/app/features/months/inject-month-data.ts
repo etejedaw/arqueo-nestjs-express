@@ -5,6 +5,7 @@ import { forkJoin } from "rxjs";
 
 import { type MonthRef } from "../../core/models";
 import { apiErrorCode } from "../../core/utils/api-error";
+import { injectContactNames } from "./inject-contact-names";
 import { MonthSummaryService } from "./month-summary";
 import { buildMonthView } from "./month-view";
 import { SectionsService } from "./sections";
@@ -35,9 +36,14 @@ export function injectMonthData(month: Signal<MonthRef>) {
 			})
 	});
 
-	const view = computed(() =>
-		resource.hasValue() ? buildMonthView(resource.value()) : null
+	const loaded = computed(() =>
+		resource.hasValue() ? resource.value() : undefined
 	);
+	const contactNames = injectContactNames(loaded);
+	const view = computed(() => {
+		const data = loaded();
+		return data ? buildMonthView(data, contactNames()) : null;
+	});
 	const isMissing = computed(() => isMissingMonth(resource.error()));
 	const hasFailed = computed(
 		() => resource.status() === "error" && !isMissing()
