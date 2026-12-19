@@ -9,7 +9,8 @@ src/
 ├── app/
 │   ├── core/            # singletons: services, interceptors, guards, models (contrato con la API), utils y locale
 │   ├── shared/
-│   │   └── ui/          # design system: una carpeta por pieza y un index.ts
+│   │   ├── ui/          # design system: una carpeta por pieza y un index.ts
+│   │   └── utils/       # funciones y pipes que usan varias features (montos, meses, campos)
 │   ├── layout/          # shell autenticado, skip link y scroller de página
 │   ├── features/        # una carpeta por feature, cargada con lazy loading
 │   ├── app.ts
