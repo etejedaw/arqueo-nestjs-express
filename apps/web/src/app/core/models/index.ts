@@ -1,3 +1,8 @@
+export type {
+	Adjustment,
+	CreateAdjustmentBody,
+	UpdateAdjustmentBody
+} from "./adjustment.model";
 export type { ApiErrorBody, ApiValidationDetail } from "./api-error.model";
 export type { AccessTokenResponse, LoginCredentials } from "./auth.model";
 export type {
@@ -6,6 +11,15 @@ export type {
 	CreateContactBody,
 	UpdateContactBody
 } from "./contact.model";
+export type {
+	ContactSummary,
+	ContactSummaryAdjustment,
+	ContactSummaryContact,
+	ContactSummaryGroup,
+	ContactSummaryItem,
+	ContactSummaryLine,
+	ContactSummaryTotal
+} from "./contact-summary.model";
 export type { MonthRef, Period } from "./period.model";
 export type {
 	CreateSectionBody,
