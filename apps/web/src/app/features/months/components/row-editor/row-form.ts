@@ -2,6 +2,7 @@ import {
 	type CreateTransactionBody,
 	type Section,
 	type Transaction,
+	type TransactionDebtorBody,
 	type UpdateTransactionBody
 } from "../../../../core/models";
 import {
@@ -28,6 +29,38 @@ function defaultSection(data: RowEditorData): Section | undefined {
 	);
 }
 
+function onlyIncomeSectionId({ sections }: RowEditorData): string {
+	const income = sections.filter(section => section.type === "income");
+	return income.length === 1 ? income[0].id : "";
+}
+
+function debtorBody(model: RowFormModel): TransactionDebtorBody | null {
+	if (!model.hasDebtor) {
+		return null;
+	}
+	return {
+		contactId: model.debtorContactId,
+		amount: parseAmountText(model.debtorAmount) ?? 0,
+		sectionId: model.debtorSectionId
+	};
+}
+
+export function changesDebtor(
+	model: RowFormModel,
+	row: Transaction | null
+): boolean {
+	const next = debtorBody(model);
+	const current = row?.debtor ?? null;
+	if (!next || !current) {
+		return next !== current;
+	}
+	return (
+		next.contactId !== current.contactId ||
+		next.amount !== current.amount ||
+		next.sectionId !== (current.sectionId ?? "")
+	);
+}
+
 export function initialRowModel(data: RowEditorData): RowFormModel {
 	const row = data.row;
 	if (row) {
@@ -41,7 +74,15 @@ export function initialRowModel(data: RowEditorData): RowFormModel {
 			installmentNumber: "",
 			installmentTotal: "",
 			stopRepeating: false,
-			notes: row.notes ?? ""
+			notes: row.notes ?? "",
+			contactId: row.contactId ?? "",
+			splitContactId: row.splitContactId ?? "",
+			hasDebtor: row.debtor !== null,
+			debtorContactId: row.debtor?.contactId ?? "",
+			debtorAmount: row.debtor ? formatAmountText(row.debtor.amount) : "",
+			debtorSectionId: row.debtor
+				? (row.debtor.sectionId ?? "")
+				: onlyIncomeSectionId(data)
 		};
 	}
 	const section = defaultSection(data);
@@ -55,7 +96,13 @@ export function initialRowModel(data: RowEditorData): RowFormModel {
 		installmentNumber: "1",
 		installmentTotal: "",
 		stopRepeating: false,
-		notes: ""
+		notes: "",
+		contactId: "",
+		splitContactId: "",
+		hasDebtor: false,
+		debtorContactId: "",
+		debtorAmount: "",
+		debtorSectionId: onlyIncomeSectionId(data)
 	};
 }
 
@@ -73,6 +120,16 @@ export function createBody(model: RowFormModel): CreateTransactionBody {
 	}
 	if (notes) {
 		body.notes = notes;
+	}
+	if (model.contactId) {
+		body.contactId = model.contactId;
+	}
+	if (model.splitContactId) {
+		body.splitContactId = model.splitContactId;
+	}
+	const debtor = debtorBody(model);
+	if (debtor) {
+		body.debtor = debtor;
 	}
 	if (model.repeat === "installments") {
 		body.installment = {
@@ -112,6 +169,17 @@ export function updateBody(
 	const notes = model.notes.trim() || null;
 	if (notes !== row.notes) {
 		body.notes = notes;
+	}
+	const contactId = model.contactId || null;
+	if (contactId !== row.contactId) {
+		body.contactId = contactId;
+	}
+	const splitContactId = model.splitContactId || null;
+	if (splitContactId !== row.splitContactId) {
+		body.splitContactId = splitContactId;
+	}
+	if (changesDebtor(model, row)) {
+		body.debtor = debtorBody(model);
 	}
 	if (model.stopRepeating) {
 		body.recurring = false;

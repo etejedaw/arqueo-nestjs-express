@@ -30,6 +30,7 @@ import {
 	type TransactionScope
 } from "../../../../core/models";
 import { ToastService } from "../../../../core/services/toast";
+import { apiErrorCode } from "../../../../core/utils/api-error";
 import { reportHttpFailure } from "../../../../core/utils/http-failure";
 import {
 	UiButton,
@@ -54,14 +55,16 @@ import {
 	lacksLetterOrDigit
 } from "../../description-rules";
 import { shownError } from "../../field-error";
+import { injectContactChoices } from "../../inject-contact-choices";
 import { ItemDatePipe } from "../../item-date.pipe";
 import { formatMoney } from "../../money";
 import { MoneyPipe } from "../../money.pipe";
 import { defaultDayIn, monthLabel } from "../../month-calendar";
 import { propagationNotice } from "../../propagation-notice";
-import { shareValueError } from "../../share-choice";
+import { leavesRest, shareValueError } from "../../share-choice";
 import { TransactionItemsService } from "../../transaction-items";
 import { TransactionsService } from "../../transactions";
+import { ContactPicker } from "../contact-picker/contact-picker";
 import { ItemForm } from "../item-form/item-form";
 import {
 	type EditedItem,
@@ -71,10 +74,16 @@ import {
 	type RowRepeat,
 	type RowShareMode
 } from "./row-editor.model";
-import { createBody, initialRowModel, updateBody } from "./row-form";
+import {
+	changesDebtor,
+	createBody,
+	initialRowModel,
+	updateBody
+} from "./row-form";
 
 const NOTES_MAX_LENGTH = 2000;
 const NOT_FOUND_STATUS = 404;
+const CONTACT_NOT_FOUND_CODE = "CONTACT_NOT_FOUND";
 const SAVE_FAILED_MESSAGE = "No se pudo guardar la fila. Inténtalo de nuevo.";
 const ITEM_FAILED_MESSAGE = "No se pudo guardar el ítem. Inténtalo de nuevo.";
 
@@ -103,6 +112,7 @@ function shareLabelOf(section: Section | undefined): string {
 @Component({
 	selector: "app-row-editor",
 	imports: [
+		ContactPicker,
 		FormField,
 		ItemDatePipe,
 		ItemForm,
@@ -150,12 +160,18 @@ export class RowEditor {
 		ElementRef<HTMLInputElement>
 	>("installmentNumberInput");
 
+	private readonly debtorAmountInput =
+		viewChild<ElementRef<HTMLInputElement>>("debtorAmountInput");
+	private readonly debtorFields =
+		viewChild<ElementRef<HTMLFieldSetElement>>("debtorFields");
+
 	protected readonly shownError = shownError;
 	protected readonly repeatOptions = REPEAT_OPTIONS;
 	protected readonly scopeOptions = SCOPE_OPTIONS;
 	protected readonly isEditing = this.data.row !== null;
 	protected readonly monthLabel = monthLabel(this.data.month);
 	protected readonly row = signal<Transaction | null>(this.data.row);
+	protected readonly contacts = injectContactChoices();
 	protected readonly isSaving = signal(false);
 	protected readonly confirmingDelete = signal(false);
 	protected readonly scope = signal<TransactionScope>("this");
@@ -235,6 +251,31 @@ export class RowEditor {
 					}
 				: null;
 		});
+		validate(path.debtorContactId, ({ value }) =>
+			this.sendsDebtor() && !value()
+				? {
+						kind: "debtor",
+						message: "Elige quién devuelve parte de la cuota."
+					}
+				: null
+		);
+		validate(path.debtorAmount, ({ value }) =>
+			this.sendsDebtor() && (parseAmountText(value()) ?? 0) <= 0
+				? {
+						kind: "debtor",
+						message:
+							"Escribe un monto entero en pesos, mayor que 0."
+					}
+				: null
+		);
+		validate(path.debtorSectionId, ({ value }) =>
+			this.sendsDebtor() && !value()
+				? {
+						kind: "debtor",
+						message: "Elige una sección de ingreso."
+					}
+				: null
+		);
 		maxLength(path.notes, NOTES_MAX_LENGTH, {
 			message: "Usa como máximo 2000 caracteres."
 		});
@@ -245,6 +286,79 @@ export class RowEditor {
 			section => section.id === this.model().sectionId
 		)
 	);
+
+	private readonly isExpense = computed(
+		() => this.selectedSection()?.type === "expense"
+	);
+
+	private readonly hasRest = computed(() => {
+		const row = this.row();
+		if (row && this.hasItems()) {
+			return row.items.some(item => item.myShare !== item.amount);
+		}
+		const { shareMode, shareValue } = this.model();
+		if (shareMode !== "section") {
+			return leavesRest(shareMode, shareValue);
+		}
+		const section = this.selectedSection();
+		return (
+			!!section &&
+			leavesRest(section.shareType, String(section.shareValue))
+		);
+	});
+
+	protected readonly offersSplit = computed(
+		() =>
+			this.isExpense() &&
+			(this.hasRest() ||
+				this.model().splitContactId !== "" ||
+				!!this.row()?.splitContactId)
+	);
+
+	protected readonly inheritedSplitLabel = computed(() => {
+		const inheritedId = this.selectedSection()?.defaultContactId;
+		if (!inheritedId) {
+			return "Nadie, como la sección";
+		}
+		const name = this.contacts.nameOf(inheritedId);
+		return name ? `${name}, como la sección` : "El de la sección";
+	});
+
+	protected readonly offersDebtor = computed(() => {
+		const row = this.row();
+		if (row?.debtor) {
+			return true;
+		}
+		const isInstallment = row
+			? row.installment !== null
+			: this.model().repeat === "installments";
+		return isInstallment && this.isExpense();
+	});
+
+	private readonly submittedModel = computed((): RowFormModel => {
+		const model = this.model();
+		const movesToIncome =
+			!this.isExpense() && model.sectionId !== this.row()?.sectionId;
+		return {
+			...model,
+			splitContactId: movesToIncome ? "" : model.splitContactId,
+			hasDebtor: model.hasDebtor && this.offersDebtor()
+		};
+	});
+
+	private readonly sendsDebtor = computed(() => {
+		const model = this.submittedModel();
+		return model.hasDebtor && changesDebtor(model, this.row());
+	});
+
+	protected readonly debtorHint = computed(() => {
+		const { hasDebtor, description, debtorContactId } = this.model();
+		const name = this.contacts.nameOf(debtorContactId);
+		if (!hasDebtor || !name || !description.trim()) {
+			return "Se anota como un ingreso aparte, con el mismo número de cuota.";
+		}
+		return `Se anota como el ingreso “${description.trim()} ${name}”, con el mismo número de cuota.`;
+	});
 
 	protected readonly shareOptions = computed(
 		(): readonly UiSegmentedOption<RowShareMode>[] => [
@@ -342,6 +456,26 @@ export class RowEditor {
 	protected chooseRepeat(repeat: RowRepeat) {
 		this.repeatTouched = true;
 		this.rowForm.repeat().value.set(repeat);
+	}
+
+	protected chooseContact(contactId: string) {
+		this.rowForm.contactId().value.set(contactId);
+	}
+
+	protected chooseSplitContact(contactId: string) {
+		this.rowForm.splitContactId().value.set(contactId);
+	}
+
+	protected chooseHasDebtor(hasDebtor: boolean) {
+		this.rowForm.hasDebtor().value.set(hasDebtor);
+	}
+
+	protected chooseDebtorContact(contactId: string) {
+		this.rowForm.debtorContactId().value.set(contactId);
+	}
+
+	protected chooseDebtorSection([sectionId]: readonly string[]) {
+		this.rowForm.debtorSectionId().value.set(sectionId);
 	}
 
 	protected chooseStopRepeating(stop: boolean) {
@@ -450,12 +584,15 @@ export class RowEditor {
 
 	private create() {
 		this.save(
-			this.transactions.create(this.data.month, createBody(this.model()))
+			this.transactions.create(
+				this.data.month,
+				createBody(this.submittedModel())
+			)
 		);
 	}
 
 	private update(row: Transaction) {
-		const body = updateBody(this.model(), row);
+		const body = updateBody(this.submittedModel(), row);
 		if (Object.keys(body).length === 0) {
 			this.close();
 			return;
@@ -488,6 +625,10 @@ export class RowEditor {
 	private failSaving(error: unknown) {
 		this.isSaving.set(false);
 		reportHttpFailure(this.toast, error, SAVE_FAILED_MESSAGE);
+		if (apiErrorCode(error) === CONTACT_NOT_FOUND_CODE) {
+			this.contacts.reload();
+			return;
+		}
 		if (isNotFound(error)) {
 			this.changed = true;
 			this.close();
@@ -555,6 +696,13 @@ export class RowEditor {
 			field.installmentTotal().invalid()
 		) {
 			this.installmentNumberInput()?.nativeElement.focus();
+		} else if (
+			field.debtorContactId().invalid() ||
+			field.debtorSectionId().invalid()
+		) {
+			this.debtorFields()?.nativeElement.focus();
+		} else if (field.debtorAmount().invalid()) {
+			this.debtorAmountInput()?.nativeElement.focus();
 		}
 	}
 }

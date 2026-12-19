@@ -136,6 +136,40 @@
 			}
 		</div>
 
+		@if (offersSplit()) {
+		<div>
+			<span uiFieldLabel>El resto va a</span>
+			<app-contact-picker
+				label="Contacto al que va el resto"
+				[emptyLabel]="inheritedSplitLabel()"
+				[choices]="contacts"
+				[assignedId]="row()?.splitContactId ?? null"
+				[inheritedId]="selectedSection()?.defaultContactId ?? null"
+				[value]="model().splitContactId"
+				(valueChange)="chooseSplitContact($event)"
+			/>
+			<p class="m-0 mt-1.5 text-xs text-fg-muted">
+				Lo que no es mi parte se suma a su resumen del mes.
+			</p>
+		</div>
+		}
+
+		<div>
+			<span uiFieldLabel>Quién me debe mi parte</span>
+			<app-contact-picker
+				label="Contacto que me debe mi parte"
+				emptyLabel="Nadie"
+				[choices]="contacts"
+				[assignedId]="row()?.contactId ?? null"
+				[value]="model().contactId"
+				(valueChange)="chooseContact($event)"
+			/>
+			<p class="m-0 mt-1.5 text-xs text-fg-muted">
+				Para una deuda o un ingreso que viene de alguien: mi parte de la
+				fila se suma a su resumen del mes.
+			</p>
+		</div>
+
 		@if (row(); as current) {
 		<section aria-labelledby="row-items-heading" class="grid gap-2">
 			<div class="flex items-baseline justify-between gap-2">
@@ -261,6 +295,91 @@
 					}
 				</div>
 			</div>
+			}
+		</div>
+		} @if (offersDebtor()) {
+		<div class="grid gap-3">
+			<div class="flex min-h-[44px] items-center justify-between gap-3">
+				<p class="m-0">
+					Alguien me devuelve parte de la cuota
+					<small
+						id="row-debtor-hint"
+						class="block text-xs text-fg-muted"
+						>{{ debtorHint() }}</small
+					>
+				</p>
+				<ui-switch
+					ariaLabel="Alguien me devuelve parte de la cuota"
+					ariaDescribedBy="row-debtor-hint"
+					[checked]="model().hasDebtor"
+					(checkedChange)="chooseHasDebtor($event)"
+				/>
+			</div>
+			@if (model().hasDebtor) {
+			<fieldset
+				#debtorFields
+				tabindex="-1"
+				class="m-0 grid gap-3 rounded-card border border-line bg-input-bg/60 p-3 outline-none"
+			>
+				<legend class="px-1 text-compact font-medium text-fg-secondary">
+					Lo que me devuelven
+				</legend>
+				<div>
+					<span uiFieldLabel>Quién devuelve</span>
+					<app-contact-picker
+						label="Contacto que devuelve parte de la cuota"
+						[choices]="contacts"
+						[assignedId]="row()?.debtor?.contactId ?? null"
+						[value]="model().debtorContactId"
+						(valueChange)="chooseDebtorContact($event)"
+					/>
+					@if (shownError(rowForm.debtorContactId()); as message) {
+					<ui-field-error>{{ message }}</ui-field-error>
+					}
+				</div>
+				<div>
+					<label uiFieldLabel for="row-debtor-amount"
+						>Cuánto devuelve de cada cuota</label
+					>
+					<input
+						#debtorAmountInput
+						uiInput
+						id="row-debtor-amount"
+						inputmode="numeric"
+						autocomplete="off"
+						placeholder="$0"
+						class="tabular-nums"
+						[formField]="rowForm.debtorAmount"
+						[attr.aria-invalid]="shownError(rowForm.debtorAmount()) ? true : null"
+						[attr.aria-describedby]="shownError(rowForm.debtorAmount()) ? 'row-debtor-amount-error' : null"
+					/>
+					@if (shownError(rowForm.debtorAmount()); as message) {
+					<ui-field-error id="row-debtor-amount-error"
+						>{{ message }}</ui-field-error
+					>
+					}
+				</div>
+				<div>
+					<span uiFieldLabel>Dónde se anota lo que devuelve</span>
+					@if (incomeOptions.length > 0) {
+					<ui-chip-group
+						mode="single"
+						label="Sección de ingreso de lo que devuelve"
+						[allowEmpty]="false"
+						[options]="incomeOptions"
+						[value]="[model().debtorSectionId]"
+						(valueChange)="chooseDebtorSection($event)"
+					/>
+					} @else {
+					<p class="m-0 text-xs text-fg-muted">
+						Este mes no tiene secciones de ingreso. Crea una primero
+						para anotar lo que te devuelven.
+					</p>
+					} @if (shownError(rowForm.debtorSectionId()); as message) {
+					<ui-field-error>{{ message }}</ui-field-error>
+					}
+				</div>
+			</fieldset>
 			}
 		</div>
 		} @if (seriesQuestion(); as question) {

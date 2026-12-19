@@ -6,18 +6,34 @@ import {
 	provideHttpClientTesting
 } from "@angular/common/http/testing";
 import { TestBed } from "@angular/core/testing";
-import { render, screen, waitFor } from "@testing-library/angular";
+import { render, screen, waitFor, within } from "@testing-library/angular";
 import userEvent from "@testing-library/user-event";
 import { NgpDialogRef } from "ng-primitives/dialog";
 
 import { provideAppLocale } from "../../../../core/locale/app-locale";
-import { type Transaction } from "../../../../core/models";
-import { rowFixture, sectionFixture } from "../../testing/month-fixtures";
+import { type Contact, type Transaction } from "../../../../core/models";
+import {
+	contactFixture,
+	rowFixture,
+	sectionFixture
+} from "../../testing/month-fixtures";
 import { RowEditor } from "./row-editor";
 import { type RowEditorData } from "./row-editor.model";
 
 const home = sectionFixture({ shareValue: 50, recurringByDefault: true });
 const work = sectionFixture({ id: "s-work", name: "Trabajo", type: "income" });
+const prici: Contact = contactFixture();
+const juan: Contact = contactFixture({ id: "c-juan", name: "Juan" });
+const ripley: Transaction = rowFixture({
+	description: "Ripley",
+	series: { id: "series", kind: "installment", endedAt: null },
+	installment: { number: 3, total: 8 },
+	debtor: { contactId: "c-prici", amount: 210000, sectionId: "s-work" }
+});
+const REST_PICKER = "Contacto al que va el resto";
+const OWNER_PICKER = "Contacto que me debe mi parte";
+const DEBTOR_PICKER = "Contacto que devuelve parte de la cuota";
+const DEBTOR_SWITCH = "Alguien me devuelve parte de la cuota";
 
 describe("RowEditor", () => {
 	let close: ReturnType<typeof vi.fn>;
@@ -38,11 +54,14 @@ describe("RowEditor", () => {
 		vi.unstubAllGlobals();
 	});
 
-	async function renderEditor(row: Transaction | null) {
+	async function renderEditor(
+		row: Transaction | null,
+		{ sections = [work, home], contacts = [prici, juan] } = {}
+	) {
 		close = vi.fn();
 		const data: RowEditorData = {
 			month: { year: 2026, month: 12 },
-			sections: [work, home],
+			sections,
 			row,
 			sectionId: null
 		};
@@ -54,7 +73,13 @@ describe("RowEditor", () => {
 				{ provide: NgpDialogRef, useValue: { data, close } }
 			]
 		});
-		return TestBed.inject(HttpTestingController);
+		const httpTesting = TestBed.inject(HttpTestingController);
+		httpTesting.expectOne("/v1/contacts?scope=all").flush(contacts);
+		return httpTesting;
+	}
+
+	async function pickerOf(name: string) {
+		return within(await screen.findByRole("radiogroup", { name }));
 	}
 
 	it("groups the sections by type and shows the section's share in the share control", async () => {
@@ -209,5 +234,192 @@ describe("RowEditor", () => {
 			).toHaveFocus()
 		);
 		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+	});
+
+	it("shows whose rest the row inherits and replaces it only in this row", async () => {
+		const user = userEvent.setup();
+		const httpTesting = await renderEditor(rowFixture(), {
+			sections: [work, { ...home, defaultContactId: "c-prici" }]
+		});
+
+		const rest = await pickerOf(REST_PICKER);
+		expect(
+			rest.getByRole("radio", { name: "Prici, como la sección" })
+		).toHaveAttribute("aria-checked", "true");
+		expect(
+			rest.queryByRole("radio", { name: "Prici" })
+		).not.toBeInTheDocument();
+		await user.click(rest.getByRole("radio", { name: "Juan" }));
+		await user.click(
+			(await pickerOf(OWNER_PICKER)).getByRole("radio", { name: "Prici" })
+		);
+		await user.click(
+			screen.getByRole("button", { name: "Guardar cambios" })
+		);
+
+		const request = httpTesting.expectOne(
+			"/v1/periods/2026/12/transactions/t-rent?scope=this"
+		);
+		expect(request.request.body).toEqual({
+			contactId: "c-prici",
+			splitContactId: "c-juan"
+		});
+		request.flush({ ...rowFixture(), propagation: null });
+	});
+
+	it("does not ask for the rest when my share is all of it or the row is an income", async () => {
+		const user = userEvent.setup();
+		await renderEditor(null);
+
+		expect(
+			await screen.findByRole("radiogroup", { name: REST_PICKER })
+		).toBeInTheDocument();
+		await user.click(screen.getByRole("radio", { name: "Porcentaje" }));
+		await user.type(screen.getByLabelText("Mi porcentaje"), "100");
+		expect(
+			screen.queryByRole("radiogroup", { name: REST_PICKER })
+		).not.toBeInTheDocument();
+		await user.clear(screen.getByLabelText("Mi porcentaje"));
+		await user.type(screen.getByLabelText("Mi porcentaje"), "40");
+		await user.click(screen.getByRole("radio", { name: "Trabajo" }));
+		expect(
+			screen.queryByRole("radiogroup", { name: REST_PICKER })
+		).not.toBeInTheDocument();
+	});
+
+	it("drops the contact of the rest when the row moves to an income section", async () => {
+		const user = userEvent.setup();
+		const httpTesting = await renderEditor(
+			rowFixture({ splitContactId: "c-juan" })
+		);
+
+		await user.click(screen.getByRole("radio", { name: "Trabajo" }));
+		await user.click(
+			screen.getByRole("button", { name: "Guardar cambios" })
+		);
+
+		const request = httpTesting.expectOne(
+			"/v1/periods/2026/12/transactions/t-rent?scope=this"
+		);
+		expect(request.request.body).toEqual({
+			sectionId: "s-work",
+			splitContactId: null
+		});
+		request.flush({ ...rowFixture(), propagation: null });
+	});
+
+	it("creates an installment that a contact pays back in part", async () => {
+		const user = userEvent.setup();
+		const httpTesting = await renderEditor(null);
+
+		expect(
+			screen.queryByRole("switch", { name: DEBTOR_SWITCH })
+		).not.toBeInTheDocument();
+		await user.type(screen.getByLabelText("Monto"), "510000");
+		await user.type(screen.getByLabelText("Descripción"), "Ripley");
+		await user.click(screen.getByRole("radio", { name: "En cuotas" }));
+		await user.type(screen.getByLabelText("Total de cuotas"), "8");
+		await user.click(screen.getByRole("switch", { name: DEBTOR_SWITCH }));
+		await user.click(screen.getByRole("button", { name: "Agregar" }));
+
+		expect(
+			screen.getByText("Elige quién devuelve parte de la cuota.")
+		).toBeInTheDocument();
+		expect(
+			screen.getByText("Escribe un monto entero en pesos, mayor que 0.")
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole("group", { name: "Lo que me devuelven" })
+		).toHaveFocus();
+
+		await user.click(
+			(await pickerOf(DEBTOR_PICKER)).getByRole("radio", {
+				name: "Prici"
+			})
+		);
+		await user.type(
+			screen.getByLabelText("Cuánto devuelve de cada cuota"),
+			"210.000"
+		);
+		expect(
+			screen.getByText(/Se anota como el ingreso “Ripley Prici”/)
+		).toBeInTheDocument();
+		await user.click(screen.getByRole("button", { name: "Agregar" }));
+
+		const request = httpTesting.expectOne(
+			"/v1/periods/2026/12/transactions?scope=this"
+		);
+		expect(request.request.body).toEqual({
+			sectionId: "s-home",
+			description: "Ripley",
+			amount: 510000,
+			installment: { number: 1, total: 8 },
+			debtor: {
+				contactId: "c-prici",
+				amount: 210000,
+				sectionId: "s-work"
+			}
+		});
+		request.flush({ ...rowFixture(), propagation: null });
+	});
+
+	it("leaves the debtor out when the row stops being an installment", async () => {
+		const user = userEvent.setup();
+		const httpTesting = await renderEditor(null);
+
+		await user.type(screen.getByLabelText("Monto"), "510000");
+		await user.type(screen.getByLabelText("Descripción"), "Ripley");
+		await user.click(screen.getByRole("radio", { name: "En cuotas" }));
+		await user.click(screen.getByRole("switch", { name: DEBTOR_SWITCH }));
+		await user.click(screen.getByRole("radio", { name: "Una vez" }));
+		await user.click(screen.getByRole("button", { name: "Agregar" }));
+
+		const request = httpTesting.expectOne(
+			"/v1/periods/2026/12/transactions?scope=this"
+		);
+		expect(request.request.body).not.toHaveProperty("debtor");
+		request.flush({ ...rowFixture(), propagation: null });
+	});
+
+	it("removes the debtor of an installment in the following months too", async () => {
+		const user = userEvent.setup();
+		const httpTesting = await renderEditor(ripley);
+
+		const debtorSwitch = screen.getByRole("switch", {
+			name: DEBTOR_SWITCH
+		});
+		expect(debtorSwitch).toHaveAttribute("aria-checked", "true");
+		await user.click(debtorSwitch);
+		await user.click(
+			screen.getByRole("radio", { name: "Este y los siguientes" })
+		);
+		await user.click(
+			screen.getByRole("button", { name: "Guardar cambios" })
+		);
+
+		const request = httpTesting.expectOne(
+			"/v1/periods/2026/12/transactions/t-rent?scope=following"
+		);
+		expect(request.request.body).toEqual({ debtor: null });
+		request.flush({ ...rowFixture(), propagation: null });
+	});
+
+	it("saves other changes when the month has no row of what the debtor pays back", async () => {
+		const user = userEvent.setup();
+		const httpTesting = await renderEditor({
+			...ripley,
+			debtor: { contactId: "c-prici", amount: 210000, sectionId: null }
+		});
+
+		await user.type(screen.getByLabelText("Notas"), "Sin interés");
+		await user.click(
+			screen.getByRole("button", { name: "Guardar cambios" })
+		);
+
+		const request = httpTesting.expectOne(
+			"/v1/periods/2026/12/transactions/t-rent?scope=this"
+		);
+		expect(request.request.body).toEqual({ notes: "Sin interés" });
+		request.flush({ ...rowFixture(), propagation: null });
 	});
 });

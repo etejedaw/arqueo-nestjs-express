@@ -33,4 +33,10 @@ export interface RowFormModel {
 	installmentTotal: string;
 	stopRepeating: boolean;
 	notes: string;
+	contactId: string;
+	splitContactId: string;
+	hasDebtor: boolean;
+	debtorContactId: string;
+	debtorAmount: string;
+	debtorSectionId: string;
 }

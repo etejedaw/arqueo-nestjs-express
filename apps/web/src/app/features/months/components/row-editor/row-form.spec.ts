@@ -105,6 +105,51 @@ describe("row form", () => {
 		expect(updateBody(initialRowModel(data({ row })), row)).toEqual({});
 	});
 
+	it("sends the contacts and the debtor only when they changed", () => {
+		const row = rowFixture({
+			contactId: "c-prici",
+			splitContactId: "c-juan",
+			debtor: { contactId: "c-prici", amount: 210000, sectionId: null }
+		});
+		const model = initialRowModel(data({ row }));
+
+		expect(model).toMatchObject({
+			hasDebtor: true,
+			debtorAmount: "210.000",
+			debtorSectionId: ""
+		});
+		expect(updateBody(model, row)).toEqual({});
+		expect(
+			updateBody(
+				{
+					...model,
+					contactId: "",
+					splitContactId: "",
+					debtorAmount: "200.000",
+					debtorSectionId: "s-work"
+				},
+				row
+			)
+		).toEqual({
+			contactId: null,
+			splitContactId: null,
+			debtor: {
+				contactId: "c-prici",
+				amount: 200000,
+				sectionId: "s-work"
+			}
+		});
+	});
+
+	it("suggests the only income section for what a debtor pays back", () => {
+		expect(initialRowModel(data()).debtorSectionId).toBe("s-work");
+		expect(
+			initialRowModel(
+				data({ sections: [work, { ...work, id: "s-others" }] })
+			).debtorSectionId
+		).toBe("");
+	});
+
 	it("moves the share back to the section's and stops the series", () => {
 		const row = rowFixture({ shareType: "percent", shareValue: 30 });
 		const model = {
