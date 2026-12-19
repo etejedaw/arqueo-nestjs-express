@@ -121,6 +121,24 @@
 			</div>
 		</div>
 
+		@if (offersDefaultContact()) {
+		<div>
+			<span uiFieldLabel>El resto va a</span>
+			<app-contact-picker
+				label="Contacto al que va el resto"
+				emptyLabel="Nadie"
+				[choices]="contacts"
+				[assignedId]="editedSection?.defaultContactId ?? null"
+				[value]="model().defaultContactId"
+				(valueChange)="chooseDefaultContact($event)"
+			/>
+			<p class="m-0 mt-1.5 text-xs text-fg-muted">
+				Lo que no es mi parte se suma a su resumen del mes. Cada fila
+				puede cambiarlo.
+			</p>
+		</div>
+		}
+
 		<div class="flex min-h-[44px] items-center justify-between gap-3">
 			<p class="m-0">
 				Suma al total

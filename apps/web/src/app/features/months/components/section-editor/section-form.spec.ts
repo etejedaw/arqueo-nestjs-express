@@ -29,7 +29,8 @@ describe("section form", () => {
 			countsInTotal: true,
 			recurringByDefault: false,
 			description: "",
-			sortOrder: "5"
+			sortOrder: "5",
+			defaultContactId: ""
 		});
 	});
 
@@ -76,6 +77,31 @@ describe("section form", () => {
 		expect(createSectionBody(model, null, "connect")).not.toHaveProperty(
 			"code"
 		);
+	});
+
+	it("sends the default contact only for expenses and clears it with null", () => {
+		const section = sectionFixture({ defaultContactId: "c-prici" });
+		const model = {
+			...initialSectionModel(data({ type: "expense" })),
+			name: "Hogar",
+			defaultContactId: "c-prici"
+		};
+
+		expect(createSectionBody(model, null, "connect")).toMatchObject({
+			defaultContactId: "c-prici"
+		});
+		expect(
+			createSectionBody({ ...model, type: "income" }, null, "connect")
+		).not.toHaveProperty("defaultContactId");
+		expect(
+			updateSectionBody(
+				{
+					...initialSectionModel(data({ section })),
+					defaultContactId: ""
+				},
+				section
+			)
+		).toEqual({ defaultContactId: null });
 	});
 
 	it("updates only what changed, sends the share whole and clears the description with null", () => {

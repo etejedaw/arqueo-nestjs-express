@@ -35,7 +35,8 @@ export function initialSectionModel(data: SectionEditorData): SectionFormModel {
 			countsInTotal: section.countsInTotal,
 			recurringByDefault: section.recurringByDefault,
 			description: section.description ?? "",
-			sortOrder: String(section.sortOrder)
+			sortOrder: String(section.sortOrder),
+			defaultContactId: section.defaultContactId ?? ""
 		};
 	}
 	const lastOrder = Math.max(
@@ -50,7 +51,8 @@ export function initialSectionModel(data: SectionEditorData): SectionFormModel {
 		countsInTotal: true,
 		recurringByDefault: false,
 		description: "",
-		sortOrder: String(lastOrder + 1)
+		sortOrder: String(lastOrder + 1),
+		defaultContactId: ""
 	};
 }
 
@@ -95,6 +97,9 @@ export function createSectionBody(
 	if (sortOrder !== null) {
 		body.sortOrder = sortOrder;
 	}
+	if (model.type === "expense" && model.defaultContactId) {
+		body.defaultContactId = model.defaultContactId;
+	}
 	if (match && link === "connect") {
 		body.code = match.code;
 	}
@@ -134,6 +139,10 @@ export function updateSectionBody(
 	const sortOrder = parseCountText(model.sortOrder);
 	if (sortOrder !== null && sortOrder !== section.sortOrder) {
 		body.sortOrder = sortOrder;
+	}
+	const defaultContactId = model.defaultContactId || null;
+	if (defaultContactId !== section.defaultContactId) {
+		body.defaultContactId = defaultContactId;
 	}
 	return body;
 }

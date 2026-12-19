@@ -32,3 +32,7 @@ export function shareValueError(
 	}
 	return null;
 }
+
+export function leavesRest(type: ShareType, valueText: string): boolean {
+	return type === "fixed" || parseCountText(valueText) !== MAX_PERCENT;
+}

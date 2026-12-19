@@ -27,4 +27,5 @@ export interface SectionFormModel {
 	recurringByDefault: boolean;
 	description: string;
 	sortOrder: string;
+	defaultContactId: string;
 }

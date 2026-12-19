@@ -20,6 +20,7 @@ import {
 	type ShareType
 } from "../../../../core/models";
 import { ToastService } from "../../../../core/services/toast";
+import { apiErrorCode } from "../../../../core/utils/api-error";
 import { reportHttpFailure } from "../../../../core/utils/http-failure";
 import {
 	UiButton,
@@ -34,9 +35,11 @@ import {
 } from "../../../../shared/ui";
 import { parseCountText } from "../../amount-text";
 import { shownError } from "../../field-error";
+import { injectContactChoices } from "../../inject-contact-choices";
 import { monthLabel } from "../../month-calendar";
 import { SectionsService } from "../../sections";
-import { shareValueError } from "../../share-choice";
+import { leavesRest, shareValueError } from "../../share-choice";
+import { ContactPicker } from "../contact-picker/contact-picker";
 import {
 	type SectionEditorData,
 	type SectionEditorResult,
@@ -51,6 +54,7 @@ import {
 } from "./section-form";
 
 const NOT_FOUND_STATUS = 404;
+const CONTACT_NOT_FOUND_CODE = "CONTACT_NOT_FOUND";
 const SAVE_FAILED_MESSAGE =
 	"No se pudo guardar la sección. Inténtalo de nuevo.";
 
@@ -67,6 +71,7 @@ const SHARE_OPTIONS: readonly UiSegmentedOption<ShareType>[] = [
 @Component({
 	selector: "app-section-editor",
 	imports: [
+		ContactPicker,
 		FormField,
 		UiButton,
 		UiDialog,
@@ -102,6 +107,7 @@ export class SectionEditor {
 	protected readonly shareOptions = SHARE_OPTIONS;
 	protected readonly editedSection: Section | null = this.data.section;
 	protected readonly monthLabel = monthLabel(this.data.month);
+	protected readonly contacts = injectContactChoices();
 	protected readonly isSaving = signal(false);
 	protected readonly link = signal<SectionLink>("connect");
 	protected readonly model = signal<SectionFormModel>(
@@ -158,6 +164,16 @@ export class SectionEditor {
 		this.model().type === "income" ? "Ingreso" : "Egreso"
 	);
 
+	protected readonly offersDefaultContact = computed(() => {
+		const { type, shareType, shareValue, defaultContactId } = this.model();
+		return (
+			type === "expense" &&
+			(defaultContactId !== "" ||
+				!!this.editedSection?.defaultContactId ||
+				leavesRest(shareType, shareValue))
+		);
+	});
+
 	constructor() {
 		afterNextRender({
 			write: () => this.nameInput().nativeElement.focus()
@@ -178,6 +194,10 @@ export class SectionEditor {
 
 	protected chooseRecurringByDefault(value: boolean) {
 		this.sectionForm.recurringByDefault().value.set(value);
+	}
+
+	protected chooseDefaultContact(contactId: string) {
+		this.sectionForm.defaultContactId().value.set(contactId);
 	}
 
 	protected onSubmit(event: Event) {
@@ -222,6 +242,10 @@ export class SectionEditor {
 			error: (error: unknown) => {
 				this.isSaving.set(false);
 				reportHttpFailure(this.toast, error, SAVE_FAILED_MESSAGE);
+				if (apiErrorCode(error) === CONTACT_NOT_FOUND_CODE) {
+					this.contacts.reload();
+					return;
+				}
 				if (
 					error instanceof HttpErrorResponse &&
 					error.status === NOT_FOUND_STATUS

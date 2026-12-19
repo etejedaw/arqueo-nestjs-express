@@ -1,4 +1,4 @@
-import { shareBody, shareValueError } from "./share-choice";
+import { leavesRest, shareBody, shareValueError } from "./share-choice";
 
 describe("share choice", () => {
 	it("sends no share when the default applies", () => {
@@ -31,5 +31,13 @@ describe("share choice", () => {
 			"Escribe un monto entero en pesos."
 		);
 		expect(shareValueError("fixed", "150000")).toBeNull();
+	});
+});
+
+describe("leavesRest", () => {
+	it("leaves a rest unless my share is the whole percentage", () => {
+		expect(leavesRest("percent", "100")).toBe(false);
+		expect(leavesRest("percent", "50")).toBe(true);
+		expect(leavesRest("fixed", "100")).toBe(true);
 	});
 });
