@@ -3,6 +3,7 @@ import {
 	currentMonth,
 	defaultDayIn,
 	isSameMonth,
+	monthContactsPath,
 	monthLabel,
 	monthName,
 	monthPath,
@@ -88,5 +89,11 @@ describe("month calendar", () => {
 		[null, "1"]
 	])("rejects year %s and month %s", (year, month) => {
 		expect(parseMonth(year, month)).toBeNull();
+	});
+
+	it("builds the path of the contacts of a month", () => {
+		expect(monthContactsPath({ year: 2026, month: 12 })).toBe(
+			"/months/2026/12/contacts"
+		);
 	});
 });
