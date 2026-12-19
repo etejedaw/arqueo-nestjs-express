@@ -24,7 +24,7 @@ src/
 ```
 
 - **Sin carpetas globales por tipo.** Fuera de `core/` y `shared/`, todo vive dentro de su feature: componentes, service y tipos propios. Así una feature se lee, se mueve o se borra sin buscar piezas sueltas por el árbol.
-- **Las carpetas de `shared/` aparecen cuando algo las usa.** Hoy solo existe `shared/ui/`; `shared/components/`, `shared/utils/` o `shared/directives/` se crean con su primera pieza compartida, no antes.
+- **Las carpetas de `shared/` aparecen cuando algo las usa.** Hoy existen `shared/ui/` y `shared/utils/`; `shared/components/` o `shared/directives/` se crean con su primera pieza compartida, no antes.
 - **Una feature es su service y una carpeta por componente.** El service de la feature (HTTP) va en la raíz de `features/<feature>/` y cada componente en su carpeta, con su `.ts` y su `.html` si la plantilla no es inline; los hijos de una página van en `components/` y las demás páginas de la feature, en su propia carpeta junto al service. Así cada pieza reúne sus archivos y el service no queda enterrado entre componentes.
 
 ```
@@ -60,6 +60,9 @@ features/<feature>/
 - **Páginas vs. componentes reutilizables.** Las páginas orquestan estado y HTTP; `shared/` solo recibe inputs y emite outputs.
 - **Dependencias en una sola dirección.** `core/` y `shared/` nunca importan de `features/`, y dos features nunca se importan entre sí: lo que ambas necesitan sube a `core/services/` (con su `.model.ts` al lado) o a `shared/`. Es la misma regla de los módulos de la API: una feature se puede borrar sin romper otra.
 - **El frontend no calcula derivados.** Si un diseño necesita un dato que el endpoint no envía (un total, un saldo), se amplía la API con un cambio aditivo; el frontend no lo arma con llamadas extra ni con aritmética propia. Las reglas del negocio viven en la API y en [`business-rules.md`](business-rules.md), no duplicadas en la vista.
+- **Los nombres de los contactos se piden aparte y solo si hacen falta.** La API manda el `id` del contacto en las filas y secciones, así que el mes carga la lista de contactos únicamente cuando algo de ese mes tiene uno, y sin bloquear la vista: si la lista falla o todavía no llega, la fila dice que tiene un contacto asignado, sin nombre. Un mes que no se puede leer por no saber un nombre sería peor.
+- **Lo que ya está asignado a un contacto desactivado se sigue mostrando, marcado como desactivado**, y no se ofrece ningún otro desactivado. Un selector que lo escondiera haría parecer que la fila no tiene contacto.
+- **Un campo que depende de otro aparece cuando aplica o cuando ya tiene un valor** (el contacto del resto, si mi parte no es todo). Así el editor no se llena de campos que no aplican y nunca se guarda algo que el usuario no ve.
 - **Lógica compartida en funciones `injectX()`**, dentro de la feature dueña o en `shared/utils/` si la usan varias. No se copia de página en página.
 - **Un componente compartido es el único dueño de lo que encapsula.** Botones, inputs, avisos, estados vacíos y toasts se usan desde `shared/ui/` en vez de armarlos a mano; si falta una variante, se agrega a la pieza. Lo mismo vale para el diálogo: `UiDialog`, abierto con `DialogService`, es el único diálogo de la app, sin `ngpDialog` ni overlays propios, así foco, escape, fondo y animación se arreglan en un solo lugar. Cuando lo abre el manager de ng-primitives, `UiDialog` no se mueve a `body`: el manager solo expone su propio overlay y, al abrirse otro encima (el calendario de un date picker), le pondría `aria-hidden` al diálogo entero.
 - **Hoja inferior o popover lo decide `ViewportService`**, con el mismo corte que usa `UiDialog` para pasar a hoja (`md:`). Así el menú `⋯`, el calendario y el diálogo cambian de forma juntos y no queda un popover dentro de una hoja.
@@ -172,7 +175,7 @@ Los `<pantalla>.interaction.spec.ts` simulan a un usuario en una pantalla entera
 
 ### Shell
 
-- **El shell autenticado es una topbar con la marca, el nombre del usuario y cerrar sesión**, igual de usable en mobile: el nombre se trunca y el botón queda solo con ícono, con su nombre accesible intacto. La navegación crece con las pantallas; no se dibujan secciones que todavía no existen.
+- **El shell autenticado es una topbar con la marca, que lleva al mes actual, la navegación, el nombre del usuario y cerrar sesión**, igual de usable en mobile: el nombre se trunca y los enlaces y el botón quedan solo con ícono, con su nombre accesible intacto. La navegación crece con las pantallas; no se dibujan secciones que todavía no existen.
 - **El scroll vive en `main`** (`appPageScroller`, clase `.page-scroller`, contenedor de consultas `page`) y cada página va dentro de `.page-shell`. `.page-scroller` es `position: relative`: sin eso, un elemento `absolute` sin ancestro posicionado (como un `sr-only`) se ubica contra la ventana, estira el documento y aparece un segundo scroll.
 - **El scroll de página lo maneja `appPageScroller`, no el router.** `withInMemoryScrolling` solo mueve la ventana y la app hace scroll dentro de `main`. La directiva vuelve arriba en cada navegación nueva, restaura la posición al ir atrás o adelante, deja las URLs con fragmento a la lógica de anclas y no mueve el scroll cuando solo cambian los query params de la misma ruta (filtros, pestañas).
 - **`app-skip-link` es lo primero que se enfoca con Tab** y lleva el foco a `main`, para que quien navega con teclado no recorra la topbar en cada página.
