@@ -18,6 +18,7 @@ import userEvent from "@testing-library/user-event";
 
 import { provideAppLocale } from "../../core/locale/app-locale";
 import {
+	type Contact,
 	type MonthRef,
 	type MonthSummary,
 	type Period,
@@ -30,6 +31,7 @@ import { UiToastContainer } from "../../shared/ui";
 import { pickCalendarDate } from "../../shared/ui/date-picker/ui-date-picker.testing";
 import { MonthPage } from "./month-page/month-page";
 import { isMonthPath, monthTitle } from "./month-route";
+import { contactFixture } from "./testing/month-fixtures";
 
 @Component({
 	selector: "app-months-host",
@@ -72,6 +74,7 @@ function section(
 		recurringByDefault: false,
 		shareType: "percent",
 		shareValue: 100,
+		defaultContactId: null,
 		...extra
 	};
 }
@@ -96,6 +99,9 @@ function row(
 		notes: null,
 		series: null,
 		installment: null,
+		contactId: null,
+		splitContactId: null,
+		debtor: null,
 		items: [],
 		...extra
 	};
@@ -192,6 +198,7 @@ describe("Months interaction", () => {
 	let httpTesting: HttpTestingController;
 	let months: Map<string, StoredMonth>;
 	let codes: { code: string; name: string }[];
+	let contacts: Contact[];
 	let nextId: number;
 	let paidBodies: unknown[];
 	let createdRows: { body: unknown; scope: string | null }[];
@@ -257,6 +264,9 @@ describe("Months interaction", () => {
 		}
 		if (method === "GET" && url === `${BASE}/sections/codes`) {
 			return req.flush(codes);
+		}
+		if (method === "GET" && url === `${BASE}/contacts`) {
+			return req.flush(contacts);
 		}
 		const match = url.match(
 			/^\/v1\/periods\/(\d+)\/(\d+)(?:\/(summary|sections|transactions))?(?:\/([^/]+))?(?:\/items)?(?:\/([^/]+))?$/
@@ -399,7 +409,10 @@ describe("Months interaction", () => {
 									endedAt: null
 								}
 							: null,
-					installment: body.installment ?? null
+					installment: body.installment ?? null,
+					contactId: body.contactId ?? null,
+					splitContactId: body.splitContactId ?? null,
+					debtor: body.debtor ?? null
 				}
 			);
 			month.rows.push(created);
@@ -545,6 +558,10 @@ describe("Months interaction", () => {
 				removeEventListener: vi.fn()
 			}))
 		);
+		contacts = [
+			contactFixture(),
+			contactFixture({ id: "c-juan", name: "Juan" })
+		];
 		nextId = 0;
 		paidBodies = [];
 		createdRows = [];
@@ -784,6 +801,58 @@ describe("Months interaction", () => {
 				"No se aplicó en enero 2027: ese mes no tiene la sección."
 			)
 		).toBeInTheDocument();
+	});
+
+	it("sends the rest of a section to a contact and changes it in one row", async () => {
+		const user = userEvent.setup();
+		await renderDecember();
+
+		await user.click(
+			screen.getByRole("button", { name: "Acciones de Hogar" })
+		);
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Editar sección" })
+		);
+		const sectionEditor = dialog("Editar Hogar");
+		await untilVisible(() =>
+			expect(
+				sectionEditor.getByRole("radio", { name: "Prici" })
+			).toBeInTheDocument()
+		);
+		await user.click(sectionEditor.getByRole("radio", { name: "Prici" }));
+		await user.click(
+			sectionEditor.getByRole("button", { name: "Guardar cambios" })
+		);
+		await untilVisible(() =>
+			expect(card("Hogar").getByText("Resto a Prici")).toBeInTheDocument()
+		);
+
+		await user.click(
+			screen.getByRole("button", { name: /^Editar Internet/ })
+		);
+		const rowEditor = dialog("Editar fila");
+		await untilVisible(() =>
+			expect(
+				rowEditor.getByRole("radio", { name: "Prici, como la sección" })
+			).toHaveAttribute("aria-checked", "true")
+		);
+		await user.click(
+			within(
+				rowEditor.getByRole("radiogroup", {
+					name: "Contacto al que va el resto"
+				})
+			).getByRole("radio", { name: "Juan" })
+		);
+		await user.click(
+			rowEditor.getByRole("button", { name: "Guardar cambios" })
+		);
+
+		await untilVisible(() =>
+			expect(card("Hogar").getByText("Resto a Juan")).toBeInTheDocument()
+		);
+		expect(updatedRows).toEqual([
+			{ body: { splitContactId: "c-juan" }, scope: "this" }
+		]);
 	});
 
 	it("adds a dated item to a row and makes its amount the sum of the items", async () => {
