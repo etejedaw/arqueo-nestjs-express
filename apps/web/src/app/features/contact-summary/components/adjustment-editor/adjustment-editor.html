@@ -1,0 +1,129 @@
+<ui-dialog
+	[heading]="isEditing ? 'Editar ajuste' : 'Nuevo ajuste'"
+	[eyebrow]="eyebrow"
+	[dismissible]="!isSaving()"
+	(closed)="dismiss()"
+>
+	<form
+		id="adjustment-editor-form"
+		novalidate
+		class="grid gap-[18px]"
+		(submit)="onSubmit($event)"
+	>
+		<div
+			class="grid gap-1 rounded-xl border border-line bg-input-bg px-4 py-3.5 focus-within:border-brand focus-within:shadow-ring-brand"
+		>
+			<label uiFieldLabel for="adjustment-amount" class="!mb-0"
+				>Monto</label
+			>
+			<input
+				#amountInput
+				id="adjustment-amount"
+				inputmode="numeric"
+				autocomplete="off"
+				placeholder="$0"
+				class="w-full border-0 bg-transparent font-display text-[2.5rem] font-semibold tracking-[-0.03em] text-fg tabular-nums outline-none placeholder:text-fg-muted max-sm:text-4xl"
+				[formField]="adjustmentForm.amount"
+				[attr.aria-invalid]="shownError(adjustmentForm.amount()) ? true : null"
+				[attr.aria-describedby]="shownError(adjustmentForm.amount()) ? 'adjustment-amount-error' : 'adjustment-amount-hint'"
+			/>
+			@if (shownError(adjustmentForm.amount()); as message) {
+			<ui-field-error id="adjustment-amount-error" class="!mt-0"
+				>{{ message }}</ui-field-error
+			>
+			} @else {
+			<span
+				id="adjustment-amount-hint"
+				class="text-xs break-words text-fg-muted"
+				>{{ amountHint() }}</span
+			>
+			}
+		</div>
+
+		<div>
+			<span uiFieldLabel>En el total</span>
+			<ui-segmented-control
+				block
+				label="Efecto en el total"
+				[options]="directionOptions"
+				[value]="model().direction"
+				(valueChange)="chooseDirection($event)"
+			/>
+		</div>
+
+		<div>
+			<label uiFieldLabel for="adjustment-description">Descripción</label>
+			<input
+				#descriptionInput
+				uiInput
+				id="adjustment-description"
+				autocomplete="off"
+				placeholder="Ej: Remanente crédito"
+				[formField]="adjustmentForm.description"
+				[attr.aria-invalid]="shownError(adjustmentForm.description()) ? true : null"
+				[attr.aria-describedby]="shownError(adjustmentForm.description()) ? 'adjustment-description-error' : null"
+			/>
+			@if (shownError(adjustmentForm.description()); as message) {
+			<ui-field-error id="adjustment-description-error"
+				>{{ message }}</ui-field-error
+			>
+			}
+		</div>
+	</form>
+
+	<ng-container dialogFooter>
+		@if (confirmingDelete()) {
+		<p
+			role="alert"
+			class="m-0 mr-auto text-compact text-fg-secondary max-md:text-center"
+		>
+			¿Eliminar este ajuste?
+		</p>
+		<button
+			uiButton
+			variant="ghost"
+			type="button"
+			(click)="keepAdjustment()"
+		>
+			No, volver
+		</button>
+		<button
+			#confirmDeleteButton
+			uiButton
+			variant="danger"
+			type="button"
+			[attr.aria-busy]="isSaving() || null"
+			(click)="deleteAdjustment()"
+		>
+			{{ isSaving() ? "Eliminando…" : "Sí, eliminar ajuste" }}
+		</button>
+		} @else { @if (isEditing) {
+		<button
+			#deleteButton
+			uiButton
+			variant="danger-ghost"
+			type="button"
+			class="md:mr-auto"
+			(click)="askDelete()"
+		>
+			<span aria-hidden="true" class="material-icons text-lg"
+				>delete</span
+			>
+			Eliminar
+		</button>
+		}
+		<button uiButton variant="ghost" type="button" (click)="dismiss()">
+			Cancelar
+		</button>
+		<button
+			uiButton
+			type="submit"
+			form="adjustment-editor-form"
+			[attr.aria-busy]="isSaving() || null"
+		>
+			{{ isSaving() ? "Guardando…" : isEditing ? "Guardar cambios" :
+			"Agregar" }}
+		</button>
+		}
+	</ng-container>
+</ui-dialog>
