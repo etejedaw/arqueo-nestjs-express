@@ -1,5 +1,5 @@
 import { type Propagation } from "../../core/models";
-import { monthName } from "./month-calendar";
+import { monthName } from "../../shared/utils/month-calendar";
 
 const MONTH_LIST = new Intl.ListFormat("es", {
 	style: "long",

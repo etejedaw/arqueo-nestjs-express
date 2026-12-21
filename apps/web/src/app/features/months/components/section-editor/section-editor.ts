@@ -33,10 +33,10 @@ import {
 	UiSwitch,
 	UiTextarea
 } from "../../../../shared/ui";
-import { parseCountText } from "../../amount-text";
-import { shownError } from "../../field-error";
+import { parseCountText } from "../../../../shared/utils/amount-text";
+import { shownError } from "../../../../shared/utils/field-error";
+import { monthLabel } from "../../../../shared/utils/month-calendar";
 import { injectContactChoices } from "../../inject-contact-choices";
-import { monthLabel } from "../../month-calendar";
 import { SectionsService } from "../../sections";
 import { leavesRest, shareValueError } from "../../share-choice";
 import { ContactPicker } from "../contact-picker/contact-picker";

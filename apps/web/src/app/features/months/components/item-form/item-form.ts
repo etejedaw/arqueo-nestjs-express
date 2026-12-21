@@ -34,12 +34,15 @@ import {
 	UiSegmentedControl,
 	type UiSegmentedOption
 } from "../../../../shared/ui";
-import { formatAmountText, parseAmountText } from "../../amount-text";
+import {
+	formatAmountText,
+	parseAmountText
+} from "../../../../shared/utils/amount-text";
 import {
 	DESCRIPTION_MAX_LENGTH,
 	lacksLetterOrDigit
-} from "../../description-rules";
-import { shownError } from "../../field-error";
+} from "../../../../shared/utils/description-rules";
+import { shownError } from "../../../../shared/utils/field-error";
 import { shareBody, shareValueError } from "../../share-choice";
 import { type ItemFormModel, type ItemSplit } from "./item-form.model";
 

@@ -4,7 +4,7 @@ import {
 	type SectionCode,
 	type UpdateSectionBody
 } from "../../../../core/models";
-import { parseCountText } from "../../amount-text";
+import { parseCountText } from "../../../../shared/utils/amount-text";
 import {
 	type SectionEditorData,
 	type SectionFormModel,

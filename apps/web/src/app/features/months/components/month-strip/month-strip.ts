@@ -18,7 +18,7 @@ import {
 	monthPath,
 	nextMonth,
 	shortMonthLabel
-} from "../../month-calendar";
+} from "../../../../shared/utils/month-calendar";
 import { type StripMonth } from "./month-strip.model";
 
 @Component({

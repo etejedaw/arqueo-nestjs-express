@@ -2,7 +2,7 @@ import { HttpClient } from "@angular/common/http";
 import { inject, Injectable } from "@angular/core";
 
 import { type MonthRef, type MonthSummary } from "../../core/models";
-import { monthApiUrl } from "./month-api-url";
+import { monthApiUrl } from "../../shared/utils/month-api-url";
 
 @Injectable({ providedIn: "root" })
 export class MonthSummaryService {

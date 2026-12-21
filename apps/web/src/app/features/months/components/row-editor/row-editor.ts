@@ -49,17 +49,20 @@ import {
 	formatAmountText,
 	parseAmountText,
 	parseCountText
-} from "../../amount-text";
+} from "../../../../shared/utils/amount-text";
 import {
 	DESCRIPTION_MAX_LENGTH,
 	lacksLetterOrDigit
-} from "../../description-rules";
-import { shownError } from "../../field-error";
+} from "../../../../shared/utils/description-rules";
+import { shownError } from "../../../../shared/utils/field-error";
+import { ItemDatePipe } from "../../../../shared/utils/item-date.pipe";
+import { formatMoney } from "../../../../shared/utils/money";
+import { MoneyPipe } from "../../../../shared/utils/money.pipe";
+import {
+	defaultDayIn,
+	monthLabel
+} from "../../../../shared/utils/month-calendar";
 import { injectContactChoices } from "../../inject-contact-choices";
-import { ItemDatePipe } from "../../item-date.pipe";
-import { formatMoney } from "../../money";
-import { MoneyPipe } from "../../money.pipe";
-import { defaultDayIn, monthLabel } from "../../month-calendar";
 import { propagationNotice } from "../../propagation-notice";
 import { leavesRest, shareValueError } from "../../share-choice";
 import { TransactionItemsService } from "../../transaction-items";

@@ -9,7 +9,7 @@ import {
 	monthLabel,
 	monthPath,
 	parseMonth
-} from "./month-calendar";
+} from "../../shared/utils/month-calendar";
 
 export const isMonthPath: CanMatchFn = (_route, segments) =>
 	parseMonth(segments[1]?.path, segments[2]?.path) !== null;

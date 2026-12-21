@@ -8,10 +8,10 @@ import {
 
 import { type Transaction } from "../../../../core/models";
 import { UiActionMenu, type UiActionMenuItem } from "../../../../shared/ui";
+import { formatMoney } from "../../../../shared/utils/money";
+import { MoneyPipe } from "../../../../shared/utils/money.pipe";
 import { restLabel } from "../../contact-label";
 import { type PaidToggle } from "../../inject-paid-toggle";
-import { formatMoney } from "../../money";
-import { MoneyPipe } from "../../money.pipe";
 import { type SectionCard as SectionCardData } from "../../month-view.model";
 import { ProgressRing } from "../progress-ring/progress-ring";
 import { TransactionLine } from "../transaction-line/transaction-line";

@@ -6,7 +6,7 @@ import {
 } from "@angular/core";
 
 import { type MonthSummary } from "../../../../core/models";
-import { formatPercentOfIncome } from "../../money";
+import { formatPercentOfIncome } from "../../../../shared/utils/money";
 import { type FlowSegment } from "./flow-bar.model";
 
 const OPACITY_STEP = 0.13;

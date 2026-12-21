@@ -1,5 +1,5 @@
 import { type ShareType } from "../../core/models";
-import { parseCountText } from "./amount-text";
+import { parseCountText } from "../../shared/utils/amount-text";
 import { type ShareBody } from "./share-choice.model";
 
 const MAX_PERCENT = 100;

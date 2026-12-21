@@ -8,7 +8,7 @@ import {
 	type Transaction,
 	type UpdateTransactionItemBody
 } from "../../core/models";
-import { monthApiUrl } from "./month-api-url";
+import { monthApiUrl } from "../../shared/utils/month-api-url";
 
 @Injectable({ providedIn: "root" })
 export class TransactionItemsService {

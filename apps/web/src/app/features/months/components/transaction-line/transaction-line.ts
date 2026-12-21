@@ -8,9 +8,9 @@ import {
 
 import { type Transaction } from "../../../../core/models";
 import { UiCheckbox } from "../../../../shared/ui";
+import { formatMoney } from "../../../../shared/utils/money";
+import { MoneyPipe } from "../../../../shared/utils/money.pipe";
 import { restLabel } from "../../contact-label";
-import { formatMoney } from "../../money";
-import { MoneyPipe } from "../../money.pipe";
 import { type ContactNames } from "../../month-view.model";
 import { type LineChip } from "./transaction-line.model";
 

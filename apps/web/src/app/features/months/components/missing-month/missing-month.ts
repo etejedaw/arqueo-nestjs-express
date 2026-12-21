@@ -8,7 +8,7 @@ import {
 
 import { type MonthRef } from "../../../../core/models";
 import { UiButton, UiEmptyState } from "../../../../shared/ui";
-import { monthLabel } from "../../month-calendar";
+import { monthLabel } from "../../../../shared/utils/month-calendar";
 
 @Component({
 	selector: "app-missing-month",

@@ -10,7 +10,7 @@ import {
 	type TransactionScope,
 	type UpdateTransactionBody
 } from "../../core/models";
-import { monthApiUrl } from "./month-api-url";
+import { monthApiUrl } from "../../shared/utils/month-api-url";
 
 @Injectable({ providedIn: "root" })
 export class TransactionsService {

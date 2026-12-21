@@ -12,7 +12,7 @@ import { ToastService } from "../../../../core/services/toast";
 import { apiErrorCode } from "../../../../core/utils/api-error";
 import { reportHttpFailure } from "../../../../core/utils/http-failure";
 import { UiButton, UiDialog } from "../../../../shared/ui";
-import { monthName } from "../../month-calendar";
+import { monthName } from "../../../../shared/utils/month-calendar";
 import { SectionsService } from "../../sections";
 import {
 	type DeleteSectionData,

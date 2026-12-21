@@ -18,6 +18,15 @@ import { DialogService } from "../../../core/services/dialog";
 import { ToastService } from "../../../core/services/toast";
 import { reportHttpFailure } from "../../../core/utils/http-failure";
 import { UiButton, UiEmptyState } from "../../../shared/ui";
+import { SignedMoneyPipe } from "../../../shared/utils/money.pipe";
+import {
+	currentMonth,
+	isSameMonth,
+	monthContactsPath,
+	monthLabel,
+	monthPath,
+	parseMonth
+} from "../../../shared/utils/month-calendar";
 import { DeleteSectionDialog } from "../components/delete-section-dialog/delete-section-dialog";
 import {
 	type DeleteSectionData,
@@ -41,15 +50,6 @@ import {
 } from "../components/section-editor/section-editor.model";
 import { injectMonthData } from "../inject-month-data";
 import { injectPaidToggle } from "../inject-paid-toggle";
-import { SignedMoneyPipe } from "../money.pipe";
-import {
-	currentMonth,
-	isSameMonth,
-	monthContactsPath,
-	monthLabel,
-	monthPath,
-	parseMonth
-} from "../month-calendar";
 import { type SectionCard as SectionCardData } from "../month-view.model";
 import { PeriodsService } from "../periods";
 

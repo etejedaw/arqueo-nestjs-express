@@ -9,7 +9,7 @@ import {
 	formatAmountText,
 	parseAmountText,
 	parseCountText
-} from "../../amount-text";
+} from "../../../../shared/utils/amount-text";
 import { shareBody } from "../../share-choice";
 import {
 	type RowEditorData,

@@ -8,8 +8,11 @@ import {
 
 import { type MonthRef, type MonthSummary } from "../../../../core/models";
 import { UiButton, UiEyebrow } from "../../../../shared/ui";
-import { MoneyPipe, SignedMoneyPipe } from "../../money.pipe";
-import { monthLabel } from "../../month-calendar";
+import {
+	MoneyPipe,
+	SignedMoneyPipe
+} from "../../../../shared/utils/money.pipe";
+import { monthLabel } from "../../../../shared/utils/month-calendar";
 import { FlowBar } from "../flow-bar/flow-bar";
 
 @Component({
