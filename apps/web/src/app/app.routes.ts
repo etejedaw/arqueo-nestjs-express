@@ -3,6 +3,11 @@ import { type Routes } from "@angular/router";
 import { authGuard } from "./core/guards/auth.guard";
 import { guestGuard } from "./core/guards/guest.guard";
 import {
+	contactSummaryTitle,
+	isContactPath,
+	monthContactsTitle
+} from "./features/contact-summary/contact-summary-route";
+import {
 	isMonthPath,
 	monthTitle,
 	redirectToCurrentMonth
@@ -41,6 +46,24 @@ export const routes: Routes = [
 				loadComponent: () =>
 					import("./features/contacts/contacts-page/contacts-page").then(
 						m => m.ContactsPage
+					)
+			},
+			{
+				path: "months/:year/:month/contacts",
+				canMatch: [isMonthPath],
+				title: monthContactsTitle,
+				loadComponent: () =>
+					import("./features/contact-summary/month-contacts-page/month-contacts-page").then(
+						m => m.MonthContactsPage
+					)
+			},
+			{
+				path: "months/:year/:month/contacts/:contactId",
+				canMatch: [isMonthPath, isContactPath],
+				title: contactSummaryTitle,
+				loadComponent: () =>
+					import("./features/contact-summary/contact-summary-page/contact-summary-page").then(
+						m => m.ContactSummaryPage
 					)
 			},
 			{
