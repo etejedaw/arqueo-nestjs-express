@@ -63,6 +63,7 @@ export default registerAs("database", (): TypeOrmModuleOptions => {
 		uuidExtension: "pgcrypto",
 		parseInt8: true,
 		synchronize: false,
-		migrationsRun: true
+		migrationsRun: true,
+		logging: ["schema"]
 	};
 });

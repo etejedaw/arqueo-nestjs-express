@@ -75,6 +75,10 @@ describe("databaseConfig", () => {
 		});
 	});
 
+	it("logs the migrations it applies on startup", () => {
+		expect(databaseConfig().logging).toEqual(["schema"]);
+	});
+
 	it("registers the migrations in order", () => {
 		expect(databaseConfig().migrations).toEqual([
 			CreateUsersTable1789444724360,
