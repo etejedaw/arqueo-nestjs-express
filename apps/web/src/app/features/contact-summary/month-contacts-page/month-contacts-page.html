@@ -1,0 +1,82 @@
+<a
+	class="inline-flex min-h-[44px] items-center gap-1 text-compact text-fg-secondary transition hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+	[routerLink]="monthPath()"
+>
+	<span aria-hidden="true" class="material-icons !text-base">arrow_back</span>
+	Volver a {{ label().toLowerCase() }}
+</a>
+
+<header class="pt-3 pb-5">
+	<span uiEyebrow tone="brand">{{ label() }}</span>
+	<h1 class="m-0 mt-1 text-3xl leading-tight font-bold tracking-tight">
+		Resumen por contacto
+	</h1>
+	<p class="m-0 mt-1.5 text-[0.9375rem] text-fg-secondary">
+		Lo que le toca a cada persona este mes.
+	</p>
+</header>
+
+@if (summaries.hasValue()) { @if (summaries.value().length > 0) {
+<ul
+	class="m-0 max-w-3xl list-none overflow-hidden rounded-card border border-line bg-surface p-0 shadow-card"
+>
+	@for (summary of summaries.value(); track summary.contact.id) {
+	<li class="border-t border-line first:border-t-0">
+		<a
+			class="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2.5 pr-2.5 pl-4 text-fg transition hover:bg-surface-hover hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+			[routerLink]="[contactsPath(), summary.contact.id]"
+		>
+			<span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+				<span class="max-w-full truncate text-lead font-semibold"
+					>{{ summary.contact.name }}</span
+				>
+				@if (summary.contact.deletedAt) {
+				<span
+					class="inline-flex items-center rounded-full border border-line px-1.5 text-caption leading-normal font-medium text-fg-secondary"
+					>Desactivado</span
+				>
+				}
+			</span>
+			<span
+				class="font-display text-lg font-semibold tabular-nums whitespace-nowrap"
+				>{{ summary.total | money }}</span
+			>
+			<span
+				aria-hidden="true"
+				class="material-icons text-lg text-fg-muted"
+				>chevron_right</span
+			>
+		</a>
+	</li>
+	}
+</ul>
+} @else {
+<ui-empty-state
+	class="rounded-card border border-line bg-surface"
+	icon="group"
+	[heading]="'Sin contactos en ' + label().toLowerCase()"
+	hint="Aquí aparecen los contactos a los que les asignas filas o ajustes en este mes, cada uno con su total."
+/>
+} } @else if (problem(); as current) {
+<app-load-failure
+	[problem]="current"
+	[month]="month()"
+	[failedHeading]="failedHeading()"
+	(retried)="retry()"
+/>
+} @else {
+<div
+	aria-hidden="true"
+	class="max-w-3xl rounded-card border border-line bg-surface"
+>
+	@for (placeholder of placeholders; track placeholder) {
+	<div
+		class="flex min-h-14 items-center gap-3 border-t border-line px-4 first:border-t-0"
+	>
+		<ui-skeleton variant="text" class="flex-1" />
+		<ui-skeleton variant="text" class="w-24" />
+	</div>
+	}
+</div>
+<p class="sr-only" role="status">Cargando los contactos</p>
+}
