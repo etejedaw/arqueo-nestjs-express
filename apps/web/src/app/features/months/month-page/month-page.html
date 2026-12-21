@@ -14,6 +14,16 @@
 	(rowAdded)="openNewRow()"
 	(sectionAdded)="openNewSection()"
 />
+<a
+	class="-mt-4 mb-5 inline-flex min-h-[44px] items-center gap-1.5 text-compact text-fg-secondary transition hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+	[routerLink]="contactsPath()"
+>
+	<span aria-hidden="true" class="material-icons !text-base">group</span>
+	Resumen por contacto
+	<span aria-hidden="true" class="material-icons !text-base"
+		>chevron_right</span
+	>
+</a>
 
 <div
 	class="grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start gap-7 pb-24 max-[899px]:grid-cols-1"

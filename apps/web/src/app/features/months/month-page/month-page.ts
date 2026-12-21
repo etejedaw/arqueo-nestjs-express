@@ -7,7 +7,7 @@ import {
 	signal
 } from "@angular/core";
 import { rxResource, toSignal } from "@angular/core/rxjs-interop";
-import { ActivatedRoute, Router } from "@angular/router";
+import { ActivatedRoute, Router, RouterLink } from "@angular/router";
 
 import {
 	type MonthRef,
@@ -45,6 +45,7 @@ import { SignedMoneyPipe } from "../money.pipe";
 import {
 	currentMonth,
 	isSameMonth,
+	monthContactsPath,
 	monthLabel,
 	monthPath,
 	parseMonth
@@ -63,6 +64,7 @@ const CREATE_MONTH_FAILED_MESSAGE =
 		MonthHero,
 		MonthSkeleton,
 		MonthStrip,
+		RouterLink,
 		SectionCard,
 		SignedMoneyPipe,
 		UiButton,
@@ -87,6 +89,9 @@ export class MonthPage {
 			this.today
 	);
 	protected readonly label = computed(() => monthLabel(this.month()));
+	protected readonly contactsPath = computed(() =>
+		monthContactsPath(this.month())
+	);
 	protected readonly periods = rxResource({
 		stream: () => this.periodsService.list()
 	});

@@ -121,4 +121,15 @@ describe("MonthPage", () => {
 			screen.queryByRole("button", { name: "Agregar fila" })
 		).not.toBeInTheDocument();
 	});
+
+	it("links to the contact summaries of the month", async () => {
+		const { fixture } = await renderPage();
+		answerPeriods();
+		answerMonth();
+		await fixture.whenStable();
+
+		expect(
+			await screen.findByRole("link", { name: "Resumen por contacto" })
+		).toHaveAttribute("href", "/months/2026/12/contacts");
+	});
 });
