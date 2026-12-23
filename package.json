@@ -23,6 +23,7 @@
 		"migration:create": "npm run migration:create -w apps/api --",
 		"migration:run": "npm run migration:run -w apps/api",
 		"migration:revert": "npm run migration:revert -w apps/api",
+		"seed:dev": "npm run seed:dev -w apps/api",
 		"lint": "eslint .",
 		"lint:fix": "eslint . --fix",
 		"format": "prettier --write \"apps/api/{src,test}/**/*.ts\" \"apps/web/src/**/*.{ts,html,css}\"",
